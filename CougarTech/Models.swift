@@ -20,10 +20,10 @@ enum Lane: String, Codable, CaseIterable, Identifiable {
 
     var color: Color {
         switch self {
-        case .ready: .blue
-        case .inProgress: .purple
-        case .contactOwner: .orange
-        case .complete: .gray
+        case .ready: BYU.blue
+        case .inProgress: BYU.royal
+        case .contactOwner: BYU.burgundy
+        case .complete: BYU.navy.opacity(0.55)
         }
     }
 }

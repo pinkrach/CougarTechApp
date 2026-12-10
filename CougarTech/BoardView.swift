@@ -1,13 +1,12 @@
 import SwiftUI
 
-/// A Board tab: nil = All (the running stream), otherwise one Lane.
-/// apple = Morgan's queue of Escalated orders (any Lane).
+/// A Board tab: nil lane = All (the running stream). apple = Morgan's queue of Escalated orders.
 private struct BoardTab: Hashable, Identifiable {
     let lane: Lane?
     var apple = false
     var id: String { apple ? "apple" : (lane?.rawValue ?? "all") }
     var title: String { apple ? "Apple" : (lane?.title ?? "All") }
-    var color: Color { apple ? .black : (lane?.color ?? .accentColor) }
+    var color: Color { apple ? .black : (lane?.color ?? BYU.navy) }
 
     static let all: [BoardTab] = [BoardTab(lane: nil)] + Lane.allCases.map { BoardTab(lane: $0) }
         + [BoardTab(lane: nil, apple: true)]
@@ -24,8 +23,7 @@ struct BoardView: View {
         @Bindable var store = store
         NavigationStack {
             VStack(spacing: 0) {
-                tabStrip
-                swipeHint
+                header
                 TabView(selection: $selection) {
                     ForEach(BoardTab.all) { tab in
                         LaneList(lane: tab.lane, apple: tab.apple)
@@ -34,12 +32,19 @@ struct BoardView: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
             }
-            .navigationTitle("Cougar Tech")
+            .background(BYU.background)
             .navigationBarTitleDisplayMode(.inline)
+            .byuNavBar()
             .navigationDestination(for: UUID.self) { id in
                 WorkOrderDetailView(orderID: id)
             }
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 0) {
+                        Text("Cougar Tech").font(.headline).foregroundStyle(.white)
+                        Text("Repair Desk").font(.caption2).foregroundStyle(BYU.lightBlue)
+                    }
+                }
                 ToolbarItem(placement: .topBarLeading) { ActingAsMenu() }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -47,7 +52,7 @@ struct BoardView: View {
                             ForEach(SortOption.allCases) { Text($0.rawValue).tag($0) }
                         }
                     } label: {
-                        Label("Sort", systemImage: "arrow.up.arrow.down")
+                        Image(systemName: "arrow.up.arrow.down")
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -61,7 +66,7 @@ struct BoardView: View {
                     Text(message)
                         .font(.footnote)
                         .padding(10)
-                        .background(.red.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
+                        .background(BYU.burgundy, in: RoundedRectangle(cornerRadius: 10))
                         .foregroundStyle(.white)
                         .padding()
                 }
@@ -69,63 +74,71 @@ struct BoardView: View {
         }
     }
 
-    private var tabStrip: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(BoardTab.all) { tab in
-                        Button {
-                            withAnimation { selection = tab }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text(tab.title)
-                                Text("\(store.count(in: tab.lane, apple: tab.apple))")
-                                    .font(.caption2.bold())
-                                    .padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(.white.opacity(selection == tab ? 0.3 : 0), in: Capsule())
-                            }
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(selection == tab ? tab.color : Color(.secondarySystemFill),
-                                        in: Capsule())
-                            .foregroundStyle(selection == tab ? .white : .primary)
+    /// Tab strip + swipe hint, on white under the navy bar.
+    private var header: some View {
+        VStack(spacing: 6) {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(BoardTab.all) { tab in
+                            tabChip(tab).id(tab)
                         }
-                        .id(tab)
                     }
+                    .padding(.horizontal)
+                    .padding(.top, 10)
                 }
-                .padding(.horizontal)
-                .padding(.vertical, 8)
+                .onChange(of: selection) { _, tab in
+                    withAnimation { proxy.scrollTo(tab, anchor: .center) }
+                }
             }
-            .onChange(of: selection) { _, tab in
-                withAnimation { proxy.scrollTo(tab, anchor: .center) }
+            HStack {
+                Button {
+                    withAnimation { selection = BoardTab.all[max(index - 1, 0)] }
+                } label: {
+                    Image(systemName: "chevron.left.circle.fill")
+                }
+                .disabled(index == 0)
+                Spacer()
+                Text("Swipe to change lanes · \(selection.title)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    withAnimation { selection = BoardTab.all[min(index + 1, BoardTab.all.count - 1)] }
+                } label: {
+                    Image(systemName: "chevron.right.circle.fill")
+                }
+                .disabled(index == BoardTab.all.count - 1)
             }
+            .font(.title3)
+            .foregroundStyle(BYU.royal)
+            .padding(.horizontal)
+            .padding(.bottom, 8)
         }
+        .background(.white)
+        .overlay(alignment: .bottom) { Divider() }
     }
 
-    /// Arrows make it obvious you can swipe between Lanes.
-    private var swipeHint: some View {
-        HStack {
-            Button {
-                withAnimation { selection = BoardTab.all[max(index - 1, 0)] }
-            } label: {
-                Image(systemName: "chevron.left")
+    private func tabChip(_ tab: BoardTab) -> some View {
+        let selected = selection == tab
+        return Button {
+            withAnimation { selection = tab }
+        } label: {
+            HStack(spacing: 6) {
+                if tab.apple { Image(systemName: "apple.logo") }
+                Text(tab.title)
+                Text("\(store.count(in: tab.lane, apple: tab.apple))")
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(selected ? Color.white.opacity(0.25) : tab.color.opacity(0.12), in: Capsule())
             }
-            .disabled(index == 0)
-            Spacer()
-            Text("Swipe for lanes · \(selection.title)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer()
-            Button {
-                withAnimation { selection = BoardTab.all[min(index + 1, BoardTab.all.count - 1)] }
-            } label: {
-                Image(systemName: "chevron.right")
-            }
-            .disabled(index == BoardTab.all.count - 1)
+            .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(selected ? tab.color : Color.white, in: Capsule())
+            .overlay(Capsule().stroke(selected ? Color.clear : BYU.lightBlue, lineWidth: 1))
+            .foregroundStyle(selected ? Color.white : BYU.navy)
         }
-        .font(.body.weight(.semibold))
-        .padding(.horizontal)
-        .padding(.bottom, 4)
+        .buttonStyle(.plain)
     }
 }
 
@@ -136,18 +149,26 @@ private struct LaneList: View {
 
     var body: some View {
         let orders = store.orders(in: lane, apple: apple)
-        List {
-            if orders.isEmpty {
-                Text(store.isLoading ? "Loading…" : "No work orders here")
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                if orders.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: store.isLoading ? "hourglass" : "tray")
+                            .font(.largeTitle)
+                        Text(store.isLoading ? "Loading…" : "No work orders here")
+                    }
                     .foregroundStyle(.secondary)
-            }
-            ForEach(orders) { order in
-                NavigationLink(value: order.id) {
-                    WorkOrderCard(order: order, showLane: lane == nil)
+                    .padding(.top, 60)
+                }
+                ForEach(orders) { order in
+                    NavigationLink(value: order.id) {
+                        WorkOrderCard(order: order, showLane: lane == nil)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
+            .padding()
         }
-        .listStyle(.plain)
         .refreshable { await store.load() }
     }
 }
@@ -158,40 +179,55 @@ struct WorkOrderCard: View {
 
     var body: some View {
         let followUp = order.followUp()
-        HStack(alignment: .top, spacing: 10) {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(followUp == .stopped ? Color.gray.opacity(0.3) : followUp.color)
+        HStack(spacing: 0) {
+            Rectangle()
+                .fill(followUp == .stopped ? BYU.lightBlue : followUp.color)
                 .frame(width: 6)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(order.customerName).font(.headline)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(order.customerName)
+                        .font(.headline)
+                        .foregroundStyle(BYU.navy)
                     Spacer()
                     if showLane { LanePill(lane: order.lane) }
                 }
-                Text(order.device).font(.subheadline)
-                Text(order.problem).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "laptopcomputer")
+                    Text(order.device)
+                }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.primary)
+                Text(order.problem)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                HStack(spacing: 10) {
                     if followUp == .stopped {
                         Label("Timer stopped", systemImage: "checkmark.circle")
+                            .foregroundStyle(.secondary)
                     } else {
-                        Label("Contacted \(order.lastContactedAt.shortAgo)", systemImage: "phone")
+                        Label("Contacted \(order.lastContactedAt.shortAgo)", systemImage: "phone.fill")
                             .foregroundStyle(followUp.color)
                     }
                     if order.underWarranty {
-                        Label("Warranty", systemImage: "checkmark.seal").foregroundStyle(.teal)
+                        Label("Warranty", systemImage: "checkmark.seal.fill").foregroundStyle(BYU.blue)
                     }
                     if order.needsAppleTech {
-                        Label("Apple", systemImage: "apple.logo")
+                        Image(systemName: "apple.logo").foregroundStyle(.black)
                     }
                     if let tech = order.assignedTo {
-                        Label(tech, systemImage: "person")
+                        Label(tech, systemImage: "person.fill").foregroundStyle(BYU.navy)
                     }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                 }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+                .font(.caption.weight(.semibold))
             }
+            .padding(14)
         }
-        .padding(.vertical, 4)
+        .background(BYU.card)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: BYU.navy.opacity(0.08), radius: 8, y: 3)
     }
 }
 
@@ -200,8 +236,8 @@ struct LanePill: View {
     var body: some View {
         Text(lane.title)
             .font(.caption2.bold())
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(lane.color.opacity(0.15), in: Capsule())
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(lane.color.opacity(0.12), in: Capsule())
             .foregroundStyle(lane.color)
     }
 }
@@ -216,7 +252,7 @@ struct ActingAsMenu: View {
             }
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: "person.crop.circle")
+                Image(systemName: "person.crop.circle.fill")
                 Text(store.actingTechnician.rawValue).fixedSize()
             }
         }

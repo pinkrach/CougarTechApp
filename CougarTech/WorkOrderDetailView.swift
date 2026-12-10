@@ -6,9 +6,8 @@ struct WorkOrderDetailView: View {
     let orderID: UUID
 
     @State private var log: [LogEntry] = []
-    @State private var newNote = ""
-    @State private var entryTechnician: Technician = .alex
     @State private var editing = false
+    @State private var addingEntry = false
     @State private var confirmArchive = false
 
     var body: some View {
@@ -20,48 +19,116 @@ struct WorkOrderDetailView: View {
     }
 
     private func content(_ order: WorkOrder) -> some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                lastLeftOff
+                statusCard(order)
+                customerCard(order)
+                logSection(order)
+                Button(role: .destructive) { confirmArchive = true } label: {
+                    Label("Archive work order", systemImage: "archivebox")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(BYU.burgundy)
+                .padding(.top, 8)
+            }
+            .padding()
+        }
+        .background(BYU.background)
+        .navigationTitle(order.customerName)
+        .navigationBarTitleDisplayMode(.inline)
+        .byuNavBar()
+        .toolbar {
+            Button("Edit") { editing = true }
+        }
+        .sheet(isPresented: $editing) { WorkOrderFormView(existing: order) }
+        .sheet(isPresented: $addingEntry) {
+            AddLogEntrySheet(order: order) { await reloadLog(order) }
+                .presentationDetents([.medium, .large])
+        }
+        .confirmationDialog("Archive this work order? It will be hidden from the board.",
+                            isPresented: $confirmArchive, titleVisibility: .visible) {
+            Button("Archive", role: .destructive) {
+                Task { await store.archive(order); dismiss() }
+            }
+        }
+        .task { await reloadLog(order) }
+        .refreshable { await reloadLog(order) }
+    }
+
+    // MARK: Shift handoff
+
+    /// Where did the last person leave off?
+    private var lastLeftOff: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("LAST LEFT OFF", systemImage: "arrow.uturn.backward.circle.fill")
+                .font(.caption.bold())
+                .foregroundStyle(BYU.lightBlue)
+            if let last = log.first {
+                Text(last.note)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.white)
+                HStack(spacing: 6) {
+                    TechAvatar(name: last.technician, size: 22)
+                    Text("\(last.technician) · \(last.createdAt.shortAgo)")
+                        .font(.caption)
+                        .foregroundStyle(BYU.lightBlue)
+                }
+            } else {
+                Text("No log entries yet").foregroundStyle(.white)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(BYU.navy, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    // MARK: Status
+
+    private func statusCard(_ order: WorkOrder) -> some View {
         let followUp = order.followUp()
-        return List {
-            // Shift handoff: where did the last person leave off?
-            Section {
-                if let last = log.first {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label("Last left off", systemImage: "arrow.uturn.backward.circle.fill")
-                            .font(.caption.bold())
-                            .foregroundStyle(.blue)
-                        Text(last.note).font(.body.weight(.medium))
-                        Text("\(last.technician) · \(last.createdAt.formatted(date: .abbreviated, time: .shortened))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+        return VStack(alignment: .leading, spacing: 12) {
+            sectionTitle("Status", icon: "flag.fill")
+            HStack {
+                Text("Lane").foregroundStyle(.secondary)
+                Spacer()
+                Menu {
+                    ForEach(Lane.allCases) { lane in
+                        Button(lane.title) {
+                            Task { await store.move(order, to: lane, by: store.actingTechnician); await reloadLog(order) }
+                        }
                     }
-                    .padding(.vertical, 4)
-                } else {
-                    Text("No log entries yet").foregroundStyle(.secondary)
+                } label: {
+                    HStack(spacing: 4) {
+                        LanePill(lane: order.lane)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption)
+                    }
                 }
             }
-
-            Section("Status") {
-                Picker("Lane", selection: Binding(
-                    get: { order.lane },
-                    set: { lane in Task { await store.move(order, to: lane, by: entryTechnician); await reloadLog(order) } }
-                )) {
-                    ForEach(Lane.allCases) { Text($0.title).tag($0) }
+            Divider()
+            HStack {
+                Circle().fill(followUp == .stopped ? BYU.lightBlue : followUp.color)
+                    .frame(width: 12, height: 12)
+                Text(followUp == .stopped ? "Timer stopped"
+                                          : "Last contact \(order.lastContactedAt.shortAgo)")
+                    .font(.subheadline)
+                Spacer(minLength: 8)
+                Button {
+                    Task { await store.recordContact(order, by: store.actingTechnician); await reloadLog(order) }
+                } label: {
+                    Label("Record contact", systemImage: "phone.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize()
                 }
-                HStack {
-                    Circle().fill(followUp == .stopped ? Color.gray.opacity(0.3) : followUp.color)
-                        .frame(width: 12, height: 12)
-                    if followUp == .stopped {
-                        Text("Timer stopped (Complete)")
-                    } else {
-                        Text("Last contact \(order.lastContactedAt.shortAgo)")
-                    }
-                    Spacer()
-                    Button("Record contact") {
-                        Task { await store.recordContact(order, by: entryTechnician); await reloadLog(order) }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(order.lane == .complete)
-                }
+                .buttonStyle(.borderedProminent)
+                .tint(BYU.royal)
+                .disabled(order.lane == .complete)
+            }
+            Divider()
+            HStack {
+                Text("Assigned to").foregroundStyle(.secondary)
+                Spacer()
                 Picker("Assigned to", selection: Binding(
                     get: { order.assignedTo ?? "" },
                     set: { name in
@@ -73,86 +140,201 @@ struct WorkOrderDetailView: View {
                     Text("Nobody").tag("")
                     ForEach(Technician.allCases) { Text($0.rawValue).tag($0.rawValue) }
                 }
-                Toggle(isOn: Binding(
-                    get: { order.needsAppleTech },
-                    set: { on in
-                        var o = order
-                        o.needsAppleTech = on
-                        Task { await store.save(o) }
-                    }
-                )) {
-                    Label("Escalate to Morgan (Apple)", systemImage: "apple.logo")
+                .labelsHidden()
+            }
+            Toggle(isOn: Binding(
+                get: { order.needsAppleTech },
+                set: { on in
+                    var o = order
+                    o.needsAppleTech = on
+                    Task { await store.save(o) }
                 }
+            )) {
+                Label("Escalate to Morgan (Apple)", systemImage: "apple.logo")
+            }
+            .tint(BYU.royal)
+        }
+        .card()
+    }
+
+    // MARK: Customer & device
+
+    private func customerCard(_ order: WorkOrder) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("Customer & device", icon: "person.text.rectangle.fill")
+            infoRow("Customer", order.customerName)
+            if let phone = order.phone { infoRow("Phone", phone) }
+            if let email = order.email { infoRow("Email", email) }
+            infoRow("Device", order.device)
+            infoRow("Warranty", order.underWarranty ? "Yes" : "No")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Problem").font(.caption).foregroundStyle(.secondary)
+                Text(order.problem)
+            }
+        }
+        .card()
+    }
+
+    // MARK: Technician log
+
+    private func logSection(_ order: WorkOrder) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                sectionTitle("Technician Log", icon: "list.bullet.clipboard.fill")
+                Spacer()
+                Text("\(log.count) \(log.count == 1 ? "entry" : "entries")")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(BYU.lightBlue.opacity(0.5), in: Capsule())
+                    .foregroundStyle(BYU.navy)
             }
 
-            Section("Customer & device") {
-                LabeledContent("Customer", value: order.customerName)
-                if let phone = order.phone { LabeledContent("Phone", value: phone) }
-                if let email = order.email { LabeledContent("Email", value: email) }
-                LabeledContent("Device", value: order.device)
-                LabeledContent("Warranty", value: order.underWarranty ? "Yes" : "No")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Problem").font(.caption).foregroundStyle(.secondary)
-                    Text(order.problem)
-                }
+            Button { addingEntry = true } label: {
+                Label("Add Log Entry", systemImage: "plus.circle.fill")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(BYU.royal)
+
+            if log.isEmpty {
+                Text("No entries yet. Tap Add Log Entry to start the log.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
 
-            Section("Technician log") {
-                VStack(alignment: .leading, spacing: 8) {
-                    TextField("Add a log entry…", text: $newNote, axis: .vertical)
-                        .lineLimit(2...4)
-                    HStack {
-                        Picker("By", selection: $entryTechnician) {
-                            ForEach(Technician.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                        .pickerStyle(.menu)
-                        Spacer()
-                        Button("Add entry") {
-                            let note = newNote.trimmingCharacters(in: .whitespacesAndNewlines)
-                            Task {
-                                await store.addLog(note, to: order, by: entryTechnician)
-                                newNote = ""
-                                await reloadLog(order)
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(newNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                }
-                ForEach(log) { entry in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.note)
-                        Text("\(entry.technician) · \(entry.createdAt.formatted(date: .abbreviated, time: .shortened))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+            // Timeline: newest first, numbered so it reads as a log.
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(log.enumerated()), id: \.element.id) { index, entry in
+                    LogEntryRow(entry: entry,
+                                number: log.count - index,
+                                isLatest: index == 0,
+                                isLast: index == log.count - 1)
                 }
             }
+        }
+        .card()
+    }
 
-            Section {
-                Button("Archive work order", role: .destructive) { confirmArchive = true }
-            }
+    private func sectionTitle(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.headline)
+            .foregroundStyle(BYU.navy)
+    }
+
+    private func infoRow(_ label: String, _ value: String) -> some View {
+        HStack {
+            Text(label).foregroundStyle(.secondary)
+            Spacer()
+            Text(value).multilineTextAlignment(.trailing)
         }
-        .navigationTitle(order.customerName)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            Button("Edit") { editing = true }
-        }
-        .sheet(isPresented: $editing) { WorkOrderFormView(existing: order) }
-        .confirmationDialog("Archive this work order? It will be hidden from the board.",
-                            isPresented: $confirmArchive, titleVisibility: .visible) {
-            Button("Archive", role: .destructive) {
-                Task { await store.archive(order); dismiss() }
-            }
-        }
-        .task {
-            entryTechnician = store.actingTechnician
-            await reloadLog(order)
-        }
-        .refreshable { await reloadLog(order) }
+        .font(.subheadline)
     }
 
     private func reloadLog(_ order: WorkOrder) async {
         log = await store.log(for: order)
+    }
+}
+
+/// One Log Entry on the timeline: dot + line on the left, entry card on the right.
+private struct LogEntryRow: View {
+    let entry: LogEntry
+    let number: Int
+    let isLatest: Bool
+    let isLast: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(spacing: 0) {
+                Circle()
+                    .fill(isLatest ? BYU.royal : BYU.lightBlue)
+                    .frame(width: 14, height: 14)
+                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                    .padding(.top, 14)
+                if !isLast {
+                    Rectangle().fill(BYU.lightBlue).frame(width: 2)
+                }
+            }
+            .frame(width: 14)
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    TechAvatar(name: entry.technician, size: 26)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(entry.technician).font(.subheadline.bold()).foregroundStyle(BYU.navy)
+                        Text(entry.createdAt.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("#\(number)")
+                        .font(.caption2.monospacedDigit().bold())
+                        .foregroundStyle(.secondary)
+                }
+                Text(entry.note)
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(isLatest ? BYU.lightBlue.opacity(0.25) : BYU.background,
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.bottom, 10)
+        }
+    }
+}
+
+/// Sheet for writing a new Log Entry. Technician defaults to the Acting Technician.
+struct AddLogEntrySheet: View {
+    @Environment(WorkOrderStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let order: WorkOrder
+    let onSaved: () async -> Void
+
+    @State private var note = ""
+    @State private var technician: Technician = .alex
+    @State private var saving = false
+    @FocusState private var noteFocused: Bool
+
+    private var trimmed: String { note.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Technician") {
+                    Picker("Technician", selection: $technician) {
+                        ForEach(Technician.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
+                Section("What did you do? Where are you leaving off?") {
+                    TextField("e.g. Replaced display, testing overnight", text: $note, axis: .vertical)
+                        .lineLimit(4...8)
+                        .focused($noteFocused)
+                }
+            }
+            .navigationTitle("New Log Entry")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add") {
+                        Task {
+                            saving = true
+                            await store.addLog(trimmed, to: order, by: technician)
+                            await onSaved()
+                            saving = false
+                            dismiss()
+                        }
+                    }
+                    .disabled(trimmed.isEmpty || saving)
+                }
+            }
+            .onAppear {
+                technician = store.actingTechnician
+                noteFocused = true
+            }
+        }
     }
 }

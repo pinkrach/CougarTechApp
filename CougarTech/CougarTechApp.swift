@@ -8,6 +8,7 @@ struct CougarTechApp: App {
         WindowGroup {
             BoardView()
                 .environment(store)
+                .tint(BYU.royal)
         }
     }
 }
