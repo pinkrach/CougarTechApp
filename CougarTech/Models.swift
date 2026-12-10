@@ -28,20 +28,40 @@ enum Lane: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-/// Hard-coded Technicians (no technicians table).
-enum Technician: String, Codable, CaseIterable, Identifiable {
-    case alex = "Alex"
-    case sam = "Sam"
-    case morgan = "Morgan"
-
-    var id: String { rawValue }
+/// A Technician's role. Just a label: it doesn't lock any action.
+enum Role: String, Codable, CaseIterable {
+    case frontDesk = "front_desk"
+    case technician = "technician"
+    case appleTechnician = "apple_technician"
 
     var label: String {
         switch self {
-        case .alex: "Alex (Tech A)"
-        case .sam: "Sam (Tech B)"
-        case .morgan: "Morgan (Apple)"
+        case .frontDesk: "Front desk"
+        case .technician: "Technician"
+        case .appleTechnician: "Apple-certified"
         }
+    }
+}
+
+/// A person who works the repair desk. Signs in with Supabase Auth (matched by email).
+struct Technician: Codable, Identifiable, Hashable {
+    var email: String
+    var name: String
+    var role: Role
+    var onShift: Bool
+    var shiftStartedAt: Date?
+
+    var id: String { email }
+
+    enum CodingKeys: String, CodingKey { case email, name, role, onShift, shiftStartedAt }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(email, forKey: .email)
+        try c.encode(name, forKey: .name)
+        try c.encode(role, forKey: .role)
+        try c.encode(onShift, forKey: .onShift)
+        try c.encode(shiftStartedAt, forKey: .shiftStartedAt)
     }
 }
 

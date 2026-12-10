@@ -62,22 +62,44 @@ struct SupabaseAPI {
     }
 
     private func request(_ path: String, query: [URLQueryItem] = [], method: String = "GET",
-                         body: Data? = nil) async throws -> Data {
+                         body: Data? = nil, retried: Bool = false) async throws -> Data {
         var components = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { components.queryItems = query }
         var req = URLRequest(url: components.url!)
         req.httpMethod = method
         req.setValue(Secrets.supabaseKey, forHTTPHeaderField: "apikey")
-        req.setValue("Bearer \(Secrets.supabaseKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("Bearer \(AuthAPI.accessToken ?? Secrets.supabaseKey)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("return=representation", forHTTPHeaderField: "Prefer")
         req.httpBody = body
         let (data, response) = try await URLSession.shared.data(for: req)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        // Access tokens last an hour: refresh once and retry.
+        if code == 401, !retried, (try? await AuthAPI.refreshStored()) != nil {
+            return try await request(path, query: query, method: method, body: body, retried: true)
+        }
         guard (200..<300).contains(code) else {
             throw APIError.http(code, String(data: data, encoding: .utf8) ?? "")
         }
         return data
+    }
+
+    static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        try decoder.decode(type, from: data)
+    }
+
+    // MARK: Technicians
+
+    func fetchTechnicians() async throws -> [Technician] {
+        let data = try await request("technicians", query: [.init(name: "order", value: "name")])
+        return try Self.decoder.decode([Technician].self, from: data)
+    }
+
+    func update(_ tech: Technician) async throws -> Technician {
+        let data = try await request("technicians",
+                                     query: [.init(name: "email", value: "eq.\(tech.email)")],
+                                     method: "PATCH", body: try Self.encoder.encode(tech))
+        return try Self.decoder.decode([Technician].self, from: data)[0]
     }
 
     // MARK: Work Orders

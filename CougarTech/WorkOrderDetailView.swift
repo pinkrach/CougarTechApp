@@ -96,7 +96,7 @@ struct WorkOrderDetailView: View {
                 Menu {
                     ForEach(Lane.allCases) { lane in
                         Button(lane.title) {
-                            Task { await store.move(order, to: lane, by: store.actingTechnician); await reloadLog(order) }
+                            Task { await store.move(order, to: lane); await reloadLog(order) }
                         }
                     }
                 } label: {
@@ -115,7 +115,7 @@ struct WorkOrderDetailView: View {
                     .font(.subheadline)
                 Spacer(minLength: 8)
                 Button {
-                    Task { await store.recordContact(order, by: store.actingTechnician); await reloadLog(order) }
+                    Task { await store.recordContact(order); await reloadLog(order) }
                 } label: {
                     Label("Record contact", systemImage: "phone.fill")
                         .font(.subheadline.weight(.semibold))
@@ -127,20 +127,36 @@ struct WorkOrderDetailView: View {
             }
             Divider()
             HStack {
-                Text("Assigned to").foregroundStyle(.secondary)
+                Text("Owner").foregroundStyle(.secondary)
                 Spacer()
-                Picker("Assigned to", selection: Binding(
-                    get: { order.assignedTo ?? "" },
-                    set: { name in
-                        var o = order
-                        o.assignedTo = name.isEmpty ? nil : name
-                        Task { await store.save(o) }
+                Menu {
+                    Button {
+                        Task { await store.assign(order, to: nil); await reloadLog(order) }
+                    } label: { Label("Release to queue", systemImage: "tray.and.arrow.down") }
+                    ForEach(store.technicians) { tech in
+                        Button {
+                            Task { await store.assign(order, to: tech.name); await reloadLog(order) }
+                        } label: {
+                            Label("\(tech.name)\(tech.onShift ? " · on shift" : "")", systemImage: "person.fill")
+                        }
                     }
-                )) {
-                    Text("Nobody").tag("")
-                    ForEach(Technician.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                } label: {
+                    HStack(spacing: 4) {
+                        OwnerBadge(name: order.assignedTo).font(.subheadline.weight(.semibold))
+                        Image(systemName: "chevron.up.chevron.down").font(.caption)
+                    }
                 }
-                .labelsHidden()
+            }
+            if order.assignedTo != store.myName {
+                Button {
+                    Task { await store.assign(order, to: store.myName); await reloadLog(order) }
+                } label: {
+                    Label(order.assignedTo == nil ? "Claim this work order" : "Take over from \(order.assignedTo!)",
+                          systemImage: "hand.raised.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(BYU.royal)
             }
             Toggle(isOn: Binding(
                 get: { order.needsAppleTech },
@@ -293,7 +309,7 @@ struct AddLogEntrySheet: View {
     let onSaved: () async -> Void
 
     @State private var note = ""
-    @State private var technician: Technician = .alex
+    @State private var technician = ""
     @State private var saving = false
     @FocusState private var noteFocused: Bool
 
@@ -304,7 +320,7 @@ struct AddLogEntrySheet: View {
             Form {
                 Section("Technician") {
                     Picker("Technician", selection: $technician) {
-                        ForEach(Technician.allCases) { Text($0.rawValue).tag($0) }
+                        ForEach(store.technicians) { Text($0.name).tag($0.name) }
                     }
                     .pickerStyle(.segmented)
                 }
@@ -332,7 +348,7 @@ struct AddLogEntrySheet: View {
                 }
             }
             .onAppear {
-                technician = store.actingTechnician
+                technician = store.myName
                 noteFocused = true
             }
         }

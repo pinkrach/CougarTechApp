@@ -9,31 +9,95 @@ enum SortOption: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// What to do with one owned Work Order when its owner ends their shift.
+enum HandOff: Hashable {
+    case release          // back to the queue, Unassigned
+    case keep             // stays with the owner
+    case handTo(String)   // another Technician's name
+}
+
 @MainActor
 @Observable
 final class WorkOrderStore {
     var orders: [WorkOrder] = []
+    var technicians: [Technician] = []
     var isLoading = false
     var errorMessage: String?
     var sort: SortOption = .lane
 
-    /// The Technician using the app right now (no login).
-    var actingTechnician: Technician = .alex
+    /// The signed-in Technician. nil = show the login screen.
+    var me: Technician?
+    var restoring = AuthAPI.hasStoredSession
 
     private let api = SupabaseAPI()
+
+    var myName: String { me?.name ?? "Unknown" }
+    var onShift: [Technician] { technicians.filter(\.onShift) }
+
+    // MARK: Session
+
+    func signIn(email: String, password: String) async {
+        do {
+            let session = try await AuthAPI.signIn(email: email.trimmingCharacters(in: .whitespaces).lowercased(),
+                                                   password: password)
+            await finishSignIn(email: session.user.email)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func restoreSession() async {
+        defer { restoring = false }
+        guard AuthAPI.hasStoredSession, let session = try? await AuthAPI.refreshStored() else { return }
+        await finishSignIn(email: session.user.email)
+    }
+
+    private func finishSignIn(email: String?) async {
+        await loadTechnicians()
+        guard let profile = technicians.first(where: { $0.email == email?.lowercased() }) else {
+            errorMessage = "Signed in, but \(email ?? "this account") isn't on the staff list."
+            await AuthAPI.signOut()
+            return
+        }
+        me = profile
+        errorMessage = nil
+        await load()
+    }
+
+    func signOut() async {
+        await AuthAPI.signOut()
+        me = nil
+        orders = []
+        technicians = []
+    }
+
+    // MARK: Loading
 
     func load() async {
         isLoading = true
         defer { isLoading = false }
         do {
-            orders = try await api.fetchWorkOrders()
+            async let o = api.fetchWorkOrders()
+            async let t = api.fetchTechnicians()
+            (orders, technicians) = try await (o, t)
+            if let me, let fresh = technicians.first(where: { $0.email == me.email }) { self.me = fresh }
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
-    /// Orders for a tab. nil lane = the All stream.
+    private func loadTechnicians() async {
+        technicians = (try? await api.fetchTechnicians()) ?? []
+    }
+
+    func technician(named name: String?) -> Technician? {
+        guard let name else { return nil }
+        return technicians.first { $0.name == name }
+    }
+
+    // MARK: Board
+
     /// apple = only Escalated orders (Morgan's queue).
     func orders(in lane: Lane?, apple: Bool = false) -> [WorkOrder] {
         sorted(filter(lane, apple: apple))
@@ -43,8 +107,12 @@ final class WorkOrderStore {
         filter(lane, apple: apple).count
     }
 
+    func owned(by name: String) -> [WorkOrder] {
+        sorted(orders.filter { $0.assignedTo == name && $0.lane != .complete })
+    }
+
     private func filter(_ lane: Lane?, apple: Bool) -> [WorkOrder] {
-        if apple { return orders.filter(\.needsAppleTech) }
+        if apple { return orders.filter { $0.needsAppleTech && $0.lane != .complete } }
         return lane.map { l in orders.filter { $0.lane == l } } ?? orders
     }
 
@@ -79,6 +147,48 @@ final class WorkOrderStore {
         do { try await work(); errorMessage = nil } catch { errorMessage = error.localizedDescription }
     }
 
+    private func log(_ note: String, on id: UUID, by name: String) async throws {
+        _ = try await api.insert(LogEntry(workOrderId: id, technician: name, note: note))
+    }
+
+    // MARK: Shifts
+
+    func startShift() async {
+        guard var tech = me else { return }
+        tech.onShift = true
+        tech.shiftStartedAt = Date()
+        await run {
+            me = try await api.update(tech)
+            await loadTechnicians()
+        }
+    }
+
+    /// Apply each hand-off choice, then go off shift.
+    func endShift(handOffs: [UUID: HandOff]) async {
+        guard var tech = me else { return }
+        await run {
+            for (id, choice) in handOffs {
+                guard var owned = self.order(id: id) else { continue }
+                switch choice {
+                case .keep:
+                    continue
+                case .release:
+                    owned.assignedTo = nil
+                    replace(try await api.update(owned))
+                    try await log("End of shift: released to the queue", on: id, by: tech.name)
+                case .handTo(let name):
+                    owned.assignedTo = name
+                    replace(try await api.update(owned))
+                    try await log("End of shift: handed to \(name)", on: id, by: tech.name)
+                }
+            }
+            tech.onShift = false
+            tech.shiftStartedAt = nil
+            me = try await api.update(tech)
+            await loadTechnicians()
+        }
+    }
+
     // MARK: Writes
 
     func create(_ order: WorkOrder) async {
@@ -89,6 +199,7 @@ final class WorkOrderStore {
             new.createdAt = new.lastContactedAt
             let saved = try await api.insert(new)
             orders.insert(saved, at: 0)
+            try await log("Work order created at intake", on: saved.id, by: myName)
         }
     }
 
@@ -96,26 +207,41 @@ final class WorkOrderStore {
         await run { replace(try await api.update(order)) }
     }
 
+    /// Set or clear the owner, and log it.
+    func assign(_ order: WorkOrder, to name: String?) async {
+        guard order.assignedTo != name else { return }
+        var updated = order
+        updated.assignedTo = name
+        await run {
+            replace(try await api.update(updated))
+            let note: String
+            if let name {
+                note = name == myName ? "Claimed by \(name)" : "Assigned to \(name)"
+            } else {
+                note = "Released to the queue"
+            }
+            try await log(note, on: order.id, by: myName)
+        }
+    }
+
     /// Move to any Lane and auto-log the move.
-    func move(_ order: WorkOrder, to lane: Lane, by technician: Technician) async {
+    func move(_ order: WorkOrder, to lane: Lane) async {
         guard order.lane != lane else { return }
         var updated = order
         updated.lane = lane
         await run {
             replace(try await api.update(updated))
-            _ = try await api.insert(LogEntry(workOrderId: order.id, technician: technician.rawValue,
-                                              note: "Moved to \(lane.title)"))
+            try await log("Moved to \(lane.title)", on: order.id, by: myName)
         }
     }
 
     /// Only a recorded Contact resets the Follow-up Timer.
-    func recordContact(_ order: WorkOrder, by technician: Technician) async {
+    func recordContact(_ order: WorkOrder) async {
         var updated = order
         updated.lastContactedAt = Date()
         await run {
             replace(try await api.update(updated))
-            _ = try await api.insert(LogEntry(workOrderId: order.id, technician: technician.rawValue,
-                                              note: "Contacted customer"))
+            try await log("Contacted customer", on: order.id, by: myName)
         }
     }
 
@@ -133,9 +259,7 @@ final class WorkOrderStore {
         (try? await api.fetchLog(for: order.id)) ?? []
     }
 
-    func addLog(_ note: String, to order: WorkOrder, by technician: Technician) async {
-        await run {
-            _ = try await api.insert(LogEntry(workOrderId: order.id, technician: technician.rawValue, note: note))
-        }
+    func addLog(_ note: String, to order: WorkOrder, by name: String) async {
+        await run { try await log(note, on: order.id, by: name) }
     }
 }

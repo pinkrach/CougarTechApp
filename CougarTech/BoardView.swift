@@ -1,41 +1,38 @@
 import SwiftUI
 
-/// A Board tab: nil lane = All (the running stream). apple = Morgan's queue of Escalated orders.
+/// A Board tab: nil lane = All (the running stream).
 private struct BoardTab: Hashable, Identifiable {
     let lane: Lane?
-    var apple = false
-    var id: String { apple ? "apple" : (lane?.rawValue ?? "all") }
-    var title: String { apple ? "Apple" : (lane?.title ?? "All") }
-    var color: Color { apple ? .black : (lane?.color ?? BYU.navy) }
+    var id: String { lane?.rawValue ?? "all" }
+    var title: String { lane?.title ?? "All" }
+    var color: Color { lane?.color ?? BYU.navy }
     var icon: String {
-        if apple { return "apple.logo" }
         switch lane {
-        case nil: return "square.stack.3d.up.fill"
-        case .ready: return "tray.fill"
-        case .inProgress: return "wrench.and.screwdriver.fill"
-        case .contactOwner: return "phone.fill"
-        case .complete: return "checkmark.circle.fill"
+        case nil: "square.stack.3d.up.fill"
+        case .ready: "tray.fill"
+        case .inProgress: "wrench.and.screwdriver.fill"
+        case .contactOwner: "phone.fill"
+        case .complete: "checkmark.circle.fill"
         }
     }
 
     static let all: [BoardTab] = [BoardTab(lane: nil)] + Lane.allCases.map { BoardTab(lane: $0) }
-        + [BoardTab(lane: nil, apple: true)]
 }
 
 struct BoardView: View {
     @Environment(WorkOrderStore.self) private var store
     @State private var selection: BoardTab = BoardTab.all[0]
     @State private var showingNew = false
-
+    @State private var showingEndShift = false
 
     var body: some View {
-        @Bindable var store = store
         NavigationStack {
             VStack(spacing: 0) {
+                TeamStrip()
                 header
                 TabView(selection: $selection) {
                     ForEach(BoardTab.all) { tab in
-                        LaneList(lane: tab.lane, apple: tab.apple)
+                        LaneList(lane: tab.lane)
                             .tag(tab)
                     }
                 }
@@ -48,6 +45,9 @@ struct BoardView: View {
             .navigationDestination(for: UUID.self) { id in
                 WorkOrderDetailView(orderID: id)
             }
+            .navigationDestination(for: TeamTarget.self) { target in
+                TeamMemberView(target: target)
+            }
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 0) {
@@ -55,21 +55,13 @@ struct BoardView: View {
                         Text("Repair Desk").font(.caption2).foregroundStyle(BYU.lightBlue)
                     }
                 }
-                ToolbarItem(placement: .topBarLeading) { ActingAsMenu() }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Picker("Sort", selection: $store.sort) {
-                            ForEach(SortOption.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down")
-                    }
-                }
+                ToolbarItem(placement: .topBarLeading) { ProfileMenu(showingEndShift: $showingEndShift) }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showingNew = true } label: { Image(systemName: "plus") }
                 }
             }
             .sheet(isPresented: $showingNew) { WorkOrderFormView(existing: nil) }
+            .sheet(isPresented: $showingEndShift) { EndShiftSheet() }
             .task { await store.load() }
             .overlay(alignment: .bottom) {
                 if let message = store.errorMessage {
@@ -79,14 +71,18 @@ struct BoardView: View {
                         .background(BYU.burgundy, in: RoundedRectangle(cornerRadius: 10))
                         .foregroundStyle(.white)
                         .padding()
+                        .padding(.bottom, 70)
                 }
             }
         }
     }
 
-    /// Current lane title, count and swipe hint, on white under the navy bar.
+    private func countLabel(_ n: Int) -> String { n == 1 ? "1 work order" : "\(n) work orders" }
+
+    /// Current lane title + count, with the Sort menu on the right.
     private var header: some View {
-        HStack(spacing: 10) {
+        @Bindable var store = store
+        return HStack(spacing: 10) {
             Image(systemName: selection.icon)
                 .font(.title3)
                 .foregroundStyle(selection.color)
@@ -94,19 +90,25 @@ struct BoardView: View {
                 Text(selection.title)
                     .font(.title3.bold())
                     .foregroundStyle(BYU.navy)
-                Text(countLabel(store.count(in: selection.lane, apple: selection.apple)))
+                Text("\(countLabel(store.count(in: selection.lane))) · swipe for lanes")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            HStack(spacing: 4) {
-                Image(systemName: "hand.draw")
-                Text("Swipe")
+            Menu {
+                Picker("Sort by", selection: $store.sort) {
+                    ForEach(SortOption.allCases) { Text($0.rawValue).tag($0) }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "arrow.up.arrow.down")
+                    Text(store.sort.rawValue)
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(BYU.royal)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(BYU.lightBlue.opacity(0.35), in: Capsule())
             }
-            .font(.caption.weight(.medium))
-            .foregroundStyle(BYU.royal)
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(BYU.lightBlue.opacity(0.35), in: Capsule())
         }
         .padding(.horizontal)
         .padding(.vertical, 10)
@@ -115,9 +117,7 @@ struct BoardView: View {
         .animation(.default, value: selection)
     }
 
-    private func countLabel(_ n: Int) -> String { n == 1 ? "1 work order" : "\(n) work orders" }
-
-    /// Bottom nav bar: every tab visible at once (6 items, no "More").
+    /// Bottom nav bar: All + the four Lanes, all visible at once.
     private var bottomBar: some View {
         HStack(spacing: 0) {
             ForEach(BoardTab.all) { tab in
@@ -133,14 +133,14 @@ struct BoardView: View {
 
     private func bottomItem(_ tab: BoardTab) -> some View {
         let selected = selection == tab
-        let count = store.count(in: tab.lane, apple: tab.apple)
+        let count = store.count(in: tab.lane)
         return Button {
             withAnimation { selection = tab }
         } label: {
             VStack(spacing: 3) {
                 Image(systemName: tab.icon)
                     .font(.system(size: 18, weight: .semibold))
-                    .frame(width: 44, height: 28)
+                    .frame(width: 48, height: 28)
                     .background(selected ? tab.color.opacity(0.14) : .clear, in: Capsule())
                     .overlay(alignment: .topTrailing) {
                         if count > 0 {
@@ -172,10 +172,9 @@ struct BoardView: View {
 private struct LaneList: View {
     @Environment(WorkOrderStore.self) private var store
     let lane: Lane?
-    var apple = false
 
     var body: some View {
-        let orders = store.orders(in: lane, apple: apple)
+        let orders = store.orders(in: lane)
         ScrollView {
             LazyVStack(spacing: 12) {
                 if orders.isEmpty {
@@ -223,7 +222,6 @@ struct WorkOrderCard: View {
                     Text(order.device)
                 }
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(.primary)
                 Text(order.problem)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -237,16 +235,13 @@ struct WorkOrderCard: View {
                             .foregroundStyle(followUp.color)
                     }
                     if order.underWarranty {
-                        Label("Warranty", systemImage: "checkmark.seal.fill").foregroundStyle(BYU.blue)
+                        Image(systemName: "checkmark.seal.fill").foregroundStyle(BYU.blue)
                     }
                     if order.needsAppleTech {
                         Image(systemName: "apple.logo").foregroundStyle(.black)
                     }
-                    if let tech = order.assignedTo {
-                        Label(tech, systemImage: "person.fill").foregroundStyle(BYU.navy)
-                    }
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                    OwnerBadge(name: order.assignedTo)
                 }
                 .font(.caption.weight(.semibold))
             }
@@ -258,6 +253,25 @@ struct WorkOrderCard: View {
     }
 }
 
+/// Owner's avatar + name, or an "Unassigned" pill.
+struct OwnerBadge: View {
+    let name: String?
+    var body: some View {
+        if let name {
+            HStack(spacing: 4) {
+                TechAvatar(name: name, size: 20)
+                Text(name).foregroundStyle(BYU.navy)
+            }
+        } else {
+            Label("Unassigned", systemImage: "tray")
+                .font(.caption2.bold())
+                .padding(.horizontal, 7).padding(.vertical, 3)
+                .background(BYU.burgundy.opacity(0.1), in: Capsule())
+                .foregroundStyle(BYU.burgundy)
+        }
+    }
+}
+
 struct LanePill: View {
     let lane: Lane
     var body: some View {
@@ -266,22 +280,5 @@ struct LanePill: View {
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(lane.color.opacity(0.12), in: Capsule())
             .foregroundStyle(lane.color)
-    }
-}
-
-struct ActingAsMenu: View {
-    @Environment(WorkOrderStore.self) private var store
-    var body: some View {
-        @Bindable var store = store
-        Menu {
-            Picker("Acting as", selection: $store.actingTechnician) {
-                ForEach(Technician.allCases) { Text($0.label).tag($0) }
-            }
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "person.crop.circle.fill")
-                Text(store.actingTechnician.rawValue).fixedSize()
-            }
-        }
     }
 }

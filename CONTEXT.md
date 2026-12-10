@@ -17,19 +17,31 @@ Where a Work Order stands. There are exactly four: **Ready**, **In Progress**, *
 _Avoid_: status, column, stage
 
 **Technician**:
-A person who works the repair desk (for example Alex, Sam, or Morgan, the Apple-certified one).
-_Avoid_: tech, user, employee
+A person who works the repair desk and signs in to the app: Jordan (Front desk), Alex and Sam (Technicians), Morgan (Apple-certified). Every Log Entry and lane move is stamped with the signed-in Technician.
+_Avoid_: tech, user, employee, acting technician
 
-**Acting Technician**:
-The Technician currently using the app. Selected from a list, not by logging in. New Log Entries default to this person but can be changed to another Technician.
-_Avoid_: current user, logged-in user
+**Role**:
+What a Technician does at the desk: **Front desk**, **Technician** or **Apple-certified**. A label only: it doesn't lock any action.
+_Avoid_: permission, access level
 
-**Assigned Technician**:
-The Technician who currently owns a Work Order: the name on the label stuck to the computer. Optional. It isn't the same as the Acting Technician.
-_Avoid_: owner, worker
+**On Shift**:
+A Technician who has started their shift and hasn't ended it. Signing in does not put you On Shift; starting a shift does.
+_Avoid_: online, active, logged in
+
+**Owner**:
+The Technician who currently owns a Work Order: the name on the label stuck to the computer. A Work Order has at most one Owner. The brief calls this the "assigned technician."
+_Avoid_: assignee, worker
+
+**Queue**:
+The open Work Orders (anything not Complete) that have no Owner. Any Technician can **Claim** one, which makes them the Owner.
+_Avoid_: backlog, pool, unassigned list
+
+**Hand-off**:
+What happens to an Owner's open Work Orders when they end their shift. Each one is handed to another On Shift Technician, released to the Queue, or kept.
+_Avoid_: transfer, reassignment
 
 **Escalated**:
-A Work Order flagged for the Apple-certified Technician (Morgan). Escalating changes nothing else: Lane and Assigned Technician stay as they were.
+A Work Order flagged for the Apple-certified Technician (Morgan). Escalated Work Orders make up Morgan's Apple queue. Escalating changes nothing else: Lane and Owner stay as they were.
 _Avoid_: Apple job, transferred
 
 **Log Entry**:
