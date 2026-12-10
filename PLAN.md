@@ -18,7 +18,7 @@ Terms used in this plan (Work Order, Board, Lane, Technician, Role, On Shift, As
 - **Security:** RLS is **on** for all three tables. Only signed-in users (`authenticated`) can read or write, so the publishable key alone can't see customer data. The key lives in a gitignored `Secrets.swift`.
 - **Why:** I built Harmony on SwiftUI + Supabase, so the setup is familiar. Data lives in a real database, so it survives restarts and every staff member sees the same Board. That matches the brief's goal of "visible to everyone".
 - **Why it fits the time:** two tables and a thin REST wrapper. The original estimate was about 12 minutes of setup against about 3 for SwiftData. The risk I accepted was a network or key problem mid-demo, with SwiftData as the fallback. It wasn't needed.
-- **SQL, run in order:** `schema_and_seed.sql` → `002_login_and_shifts.sql` → `003_device_type.sql` → `004_more_test_orders.sql`.
+- **SQL, run in order:** `schema_and_seed.sql` → `002_login_and_shifts.sql` → `003_device_type.sql` → `004_more_test_orders.sql` → `005_emily_picked_up.sql`.
 
 ## Data model
 
@@ -77,7 +77,7 @@ Terms used in this plan (Work Order, Board, Lane, Technician, Role, On Shift, As
    - **Team strip:** everyone on staff, with a green dot when On Shift and a count of their assigned orders. Morgan's bubble has the Apple queue. The last bubble is the **Queue** (unassigned orders). Tapping any of them opens that list.
    - An **off-shift banner** ("You're off shift · Start shift") shows until you start your shift.
    - A lane header with the current lane, its count and **Sort** (Lane, Most overdue, Newest, Customer).
-   - A **bottom bar** with **All** plus the four Lanes, each with a count. You can also swipe between them.
+   - A **bottom bar** with **All** (open work only) plus the four Lanes, each with a count except Complete. You can also swipe between them.
    - On a Lane tab, cards are grouped **Assigned to you → Unassigned → Assigned to others**. All is one stream.
    - Each card shows the customer, a device-type icon with make and model, the problem, Warranty and Apple chips, "Contacted … ago" in the timer color, the lane (on All), and the Assigned Technician or "Unassigned".
 3. **Intake / Edit form** (one form for both)
@@ -98,7 +98,7 @@ Terms used in this plan (Work Order, Board, Lane, Technician, Role, On Shift, As
 3. At shift change Alex taps **End shift…** and hands it to Sam. Sam opens it, reads **Last left off** and adds their own note.
 4. If it's an Apple device, someone turns on **Escalate to Morgan**, and it shows in Morgan's Apple queue.
 5. When the customer needs a call, someone moves it to **Contact Owner**. After calling, they tap **Record contact**, which resets the timer and logs it.
-6. Once the device is handed back, someone moves it to **Complete**. The timer stops.
+6. Once the customer picks the device up, someone moves it to **Complete**. The timer stops, and the order leaves the All tab.
 
 ## Lane & timer rules
 
@@ -107,7 +107,8 @@ Terms used in this plan (Work Order, Board, Lane, Technician, Role, On Shift, As
 - **Timer start:** intake counts as the first Contact, so a new order starts green.
 - **What resets the timer:** only **Record contact**. It sets `last_contacted_at = now` and auto-logs "Contacted customer".
 - **Colors:** green under 24 hours, amber from 24 to 48 hours, red over 48 hours since `last_contacted_at`. Shown on each card's "Contacted … ago" line and the detail screen's timer dot.
-- **Complete stops the timer:** Complete orders show no timer color and don't count as overdue. The Most overdue sort puts them last.
+- **Complete means handed back.** A fixed device waiting for pickup stays in **Contact Owner** until the customer collects it.
+- **Complete stops the timer:** Complete orders show no timer color and don't count as overdue. They're history, so they appear only on the Complete tab: not in All, and with no count badge.
 
 ## Decisions & edge cases
 
@@ -173,7 +174,7 @@ The first two were planned. The rest were added in later iterations, with no up-
 3. **Iteration 1:** BYU styling and a clearer Technician Log.
 4. **Iteration 2:** bottom nav bar for the lanes, keeping swipe.
 5. **Iteration 3:** login, roles, shifts, hand-off, Queue, team strip and RLS (`002`).
-6. **Iteration 4:** clarity pass (colors, slimmer header, off-shift banner, written-note hand-off), then device type (`003`) and more test orders (`004`).
+6. **Iteration 4:** clarity pass (colors, slimmer header, off-shift banner, written-note hand-off), then device type (`003`), more test orders (`004`, fixed by `005`).
 
 **Demo (8 steps from the brief):**
 1. Signed in as **Alex**, on shift: tap **+** and create Jane Doe's MacBook Pro 14" (Laptop, cracked screen, under warranty).
@@ -221,3 +222,4 @@ Record the Simulator and caption it in Google Vids, under 5 minutes.
 - **Security (earlier, now fixed):** RLS was off before login existed; Iteration 3 turned it on for signed-in users only.
 - **More test orders:** added Marcus Lee (iPhone, Ready) and Emily Park (AirPods, Complete, assigned to Sam) in `supabase/004_more_test_orders.sql`, so every Lane has an order and all four Device Types appear.
 - **End-of-project plan update:** the sections above Deviations were rewritten to describe the final app: login, the technicians table, RLS on, the new screens, three more edge cases (7–9), bonus status and the demo steps as they're done now. The Deviations entries keep the history of each change.
+- **Complete = handed back:** decided that Complete means the customer has picked the device up (fixed and waiting for pickup stays in Contact Owner). The All tab now shows only open work (Ready, In Progress, Contact Owner), and the Complete tab has no count badge because it only grows. Emily's test order was reworded to show the pickup (`005_emily_picked_up.sql`).

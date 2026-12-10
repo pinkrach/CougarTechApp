@@ -1,6 +1,6 @@
 -- 004: two more test Work Orders so every Lane has at least one.
 --   Ready:    Marcus Lee, iPhone 15 with a cracked screen, just checked in (unassigned).
---   Complete: Emily Park, AirPods Pro, fixed and waiting for pickup (Sam did the work).
+--   Complete: Emily Park, AirPods Pro, fixed and picked up (Sam did the work).
 -- Run once in the Supabase SQL Editor, after 003. Running it again won't make duplicates.
 
 with marcus as (
@@ -16,7 +16,7 @@ with marcus as (
                            problem, under_warranty, lane, last_contacted_at, created_at, assigned_to)
   select 'Emily Park', null, 'emily.park@example.com', 'Apple', 'AirPods Pro (2nd gen)', 'earbuds',
          'Left earbud won''t charge in the case', false, 'complete',
-         now() - interval '4 hours', now() - interval '2 days', 'Sam'
+         now() - interval '6 hours', now() - interval '2 days', 'Sam'
   where not exists (select 1 from work_orders where customer_name = 'Emily Park')
   returning id
 )
@@ -27,8 +27,10 @@ select id, 'Jordan', 'Work order created at intake', now() - interval '2 days' f
 union all
 select id, 'Sam', 'Cleaned the case contacts; left bud charging again. Tested 30 min, holds charge.', now() - interval '26 hours' from emily
 union all
-select id, 'Sam', 'Moved to Complete', now() - interval '5 hours' from emily
+select id, 'Sam', 'Contacted customer', now() - interval '6 hours' from emily
 union all
-select id, 'Sam', 'Contacted customer', now() - interval '4 hours' from emily
+select id, 'Sam', 'Emailed Emily: ready for pickup at the front desk.', now() - interval '6 hours' from emily
 union all
-select id, 'Sam', 'Emailed Emily: ready for pickup at the front desk.', now() - interval '4 hours' from emily;
+select id, 'Jordan', 'Emily picked up her AirPods; tested both buds at the counter.', now() - interval '3 hours 1 minute' from emily
+union all
+select id, 'Jordan', 'Moved to Complete', now() - interval '3 hours' from emily;

@@ -131,7 +131,8 @@ final class WorkOrderStore {
 
     private func filter(_ lane: Lane?, apple: Bool) -> [WorkOrder] {
         if apple { return orders.filter { $0.needsAppleTech && $0.lane != .complete } }
-        return lane.map { l in orders.filter { $0.lane == l } } ?? orders
+        // All (lane == nil) means open work: Complete orders have been handed back, so they only show on their own tab.
+        return lane.map { l in orders.filter { $0.lane == l } } ?? orders.filter { $0.lane != .complete }
     }
 
     private func sorted(_ list: [WorkOrder]) -> [WorkOrder] {

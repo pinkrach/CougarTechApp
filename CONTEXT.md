@@ -18,6 +18,7 @@ _Avoid_: pin board, kanban
 
 **Lane**:
 Where a Work Order stands. There are exactly four: **Ready**, **In Progress**, **Contact Owner**, **Complete**. Any Lane can move to any other Lane.
+**Complete** means the device has been handed back to the customer. A repaired device waiting for pickup is still in **Contact Owner**. Complete orders are history: they show only on their own tab, not in All.
 _Avoid_: status, column, stage
 
 **Technician**:

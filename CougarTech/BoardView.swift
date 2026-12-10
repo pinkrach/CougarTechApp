@@ -156,7 +156,8 @@ struct BoardView: View {
 
     private func bottomItem(_ tab: BoardTab) -> some View {
         let selected = selection == tab
-        let count = store.count(in: tab.lane)
+        // Complete only grows, so its tab shows no count.
+        let count = tab.lane == .complete ? 0 : store.count(in: tab.lane)
         return Button {
             withAnimation { selection = tab }
         } label: {
