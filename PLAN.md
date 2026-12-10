@@ -169,6 +169,7 @@ Estimates are AI-assisted build minutes. The In list goes past the 35-minute gui
   - **Hand-off at end of shift:** ending a shift opens a sheet listing your open Work Orders. Each one is handed to an On Shift teammate, released to the **Queue** (no one assigned), or kept. Each choice is logged.
   - **Assignment:** every card shows the Assigned Technician's avatar or an "Unassigned" pill. The detail screen has Assigned to, Claim / Take over, and Release to queue. The Queue bubble in the team strip lists open orders with no one assigned. The term is "Assigned to," not "Owner," because the Contact Owner Lane already uses "owner" for the customer.
   - **Apple queue:** moved off the bottom bar onto Morgan's bubble in the team strip, with an Apple badge count. The bottom bar is now All + exactly four Lanes.
+  - **Lane tabs grouped by assignment:** each Lane tab (not All) shows **Assigned to you** first, then **Unassigned**, then **Assigned to others**, each with a count, and hides empty groups. The chosen sort applies inside each group. All stays one stream.
   - **Sort:** moved from the navy toolbar into the lane header, next to the list it sorts.
   - **New data:** `technicians` table (email, name, role, on_shift, shift_started_at), in `supabase/002_login_and_shifts.sql`. `assigned_to` and log `technician` still hold the person's name.
 - **Security (earlier, now fixed):** RLS was off before login existed; Iteration 3 turned it on for signed-in users only.

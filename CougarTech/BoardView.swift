@@ -186,16 +186,52 @@ private struct LaneList: View {
                     .foregroundStyle(.secondary)
                     .padding(.top, 60)
                 }
-                ForEach(orders) { order in
-                    NavigationLink(value: order.id) {
-                        WorkOrderCard(order: order, showLane: lane == nil)
-                    }
-                    .buttonStyle(.plain)
+                if lane == nil {
+                    // All: one running stream.
+                    cards(orders)
+                } else {
+                    // A Lane: yours first, then the Queue, then everyone else's.
+                    let me = store.myName
+                    group("Assigned to you", icon: "person.crop.circle.fill", color: BYU.royal,
+                          orders.filter { $0.assignedTo == me })
+                    group("Unassigned", icon: "tray.fill", color: BYU.burgundy,
+                          orders.filter { $0.assignedTo == nil })
+                    group("Assigned to others", icon: "person.2.fill", color: BYU.navy.opacity(0.6),
+                          orders.filter { $0.assignedTo != nil && $0.assignedTo != me })
                 }
             }
             .padding()
         }
         .refreshable { await store.load() }
+    }
+
+    private func cards(_ list: [WorkOrder]) -> some View {
+        ForEach(list) { order in
+            NavigationLink(value: order.id) {
+                WorkOrderCard(order: order, showLane: lane == nil)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// A titled group of cards; hidden when empty.
+    @ViewBuilder
+    private func group(_ title: String, icon: String, color: Color, _ list: [WorkOrder]) -> some View {
+        if !list.isEmpty {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                Text(title)
+                Text("\(list.count)")
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(color.opacity(0.12), in: Capsule())
+                Spacer()
+            }
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(color)
+            .padding(.top, 6)
+            cards(list)
+        }
     }
 }
 
