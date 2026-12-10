@@ -23,6 +23,7 @@ struct WorkOrderDetailView: View {
             VStack(spacing: 16) {
                 lastLeftOff
                 statusCard(order)
+                assignmentCard(order)
                 customerCard(order)
                 logSection(order)
                 Button(role: .destructive) { confirmArchive = true } label: {
@@ -30,7 +31,7 @@ struct WorkOrderDetailView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
-                .tint(BYU.burgundy)
+                .tint(.red)
                 .padding(.top, 8)
             }
             .padding()
@@ -65,7 +66,7 @@ struct WorkOrderDetailView: View {
             Label("LAST LEFT OFF", systemImage: "arrow.uturn.backward.circle.fill")
                 .font(.caption.bold())
                 .foregroundStyle(BYU.lightBlue)
-            if let last = log.first {
+            if let last = log.first(where: { !$0.isAutomatic }) {
                 Text(last.note)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.white)
@@ -76,7 +77,9 @@ struct WorkOrderDetailView: View {
                         .foregroundStyle(BYU.lightBlue)
                 }
             } else {
-                Text("No log entries yet").foregroundStyle(.white)
+                Text("No notes yet. Add one so the next shift knows where you left off.")
+                    .font(.subheadline)
+                    .foregroundStyle(.white)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -100,10 +103,14 @@ struct WorkOrderDetailView: View {
                         }
                     }
                 } label: {
-                    HStack(spacing: 4) {
-                        LanePill(lane: order.lane)
+                    HStack(spacing: 6) {
+                        Circle().fill(order.lane.color).frame(width: 10, height: 10)
+                        Text(order.lane.title).font(.subheadline.weight(.semibold))
                         Image(systemName: "chevron.up.chevron.down").font(.caption)
                     }
+                    .foregroundStyle(BYU.navy)
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(BYU.background, in: Capsule())
                 }
             }
             Divider()
@@ -125,7 +132,15 @@ struct WorkOrderDetailView: View {
                 .tint(BYU.royal)
                 .disabled(order.lane == .complete)
             }
-            Divider()
+        }
+        .card()
+    }
+
+    // MARK: Who's on it
+
+    private func assignmentCard(_ order: WorkOrder) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionTitle("Who's on it", icon: "person.2.fill")
             HStack {
                 Text("Assigned to").foregroundStyle(.secondary)
                 Spacer()
@@ -220,12 +235,12 @@ struct WorkOrderDetailView: View {
                     .foregroundStyle(.secondary)
             }
 
-            // Timeline: newest first, numbered so it reads as a log.
+            // Timeline, newest first. Written notes are cards; automatic activity is a quiet gray line.
+            let latestNote = log.first(where: { !$0.isAutomatic })?.id
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(log.enumerated()), id: \.element.id) { index, entry in
                     LogEntryRow(entry: entry,
-                                number: log.count - index,
-                                isLatest: index == 0,
+                                isLatest: entry.id == latestNote,
                                 isLast: index == log.count - 1)
                 }
             }
@@ -253,10 +268,10 @@ struct WorkOrderDetailView: View {
     }
 }
 
-/// One Log Entry on the timeline: dot + line on the left, entry card on the right.
+/// One Log Entry on the timeline: dot + line on the left.
+/// A written note gets a card; automatic activity (moves, contacts, claims) is one gray line.
 private struct LogEntryRow: View {
     let entry: LogEntry
-    let number: Int
     let isLatest: Bool
     let isLast: Bool
 
@@ -264,39 +279,44 @@ private struct LogEntryRow: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(spacing: 0) {
                 Circle()
-                    .fill(isLatest ? BYU.royal : BYU.lightBlue)
-                    .frame(width: 14, height: 14)
+                    .fill(entry.isAutomatic ? Color.gray.opacity(0.35) : (isLatest ? BYU.royal : BYU.lightBlue))
+                    .frame(width: entry.isAutomatic ? 8 : 14, height: entry.isAutomatic ? 8 : 14)
                     .overlay(Circle().stroke(.white, lineWidth: 2))
-                    .padding(.top, 14)
+                    .padding(.top, entry.isAutomatic ? 6 : 14)
                 if !isLast {
                     Rectangle().fill(BYU.lightBlue).frame(width: 2)
                 }
             }
             .frame(width: 14)
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    TechAvatar(name: entry.technician, size: 26)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(entry.technician).font(.subheadline.bold()).foregroundStyle(BYU.navy)
-                        Text(entry.createdAt.formatted(date: .abbreviated, time: .shortened))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+            if entry.isAutomatic {
+                Text("\(entry.note) · \(entry.technician) · \(entry.createdAt.shortAgo)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 12)
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        TechAvatar(name: entry.technician, size: 26)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(entry.technician).font(.subheadline.bold()).foregroundStyle(BYU.navy)
+                            Text(entry.createdAt.formatted(date: .abbreviated, time: .shortened))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
                     }
-                    Spacer()
-                    Text("#\(number)")
-                        .font(.caption2.monospacedDigit().bold())
-                        .foregroundStyle(.secondary)
+                    Text(entry.note)
+                        .font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(entry.note)
-                    .font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(isLatest ? BYU.lightBlue.opacity(0.25) : BYU.background,
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.bottom, 10)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isLatest ? BYU.lightBlue.opacity(0.25) : BYU.background,
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .padding(.bottom, 10)
         }
     }
 }

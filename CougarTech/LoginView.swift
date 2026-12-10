@@ -82,7 +82,7 @@ struct LoginView: View {
                                 .foregroundStyle(.white)
                                 .padding(10)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(BYU.burgundy, in: RoundedRectangle(cornerRadius: 10))
+                                .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 10))
                         }
                         Button {
                             Task { await submit() }
@@ -96,11 +96,12 @@ struct LoginView: View {
                             }
                             .font(.headline)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                            .padding(.vertical, 14)
+                            .foregroundStyle(BYU.navy)
+                            .background(Color.white.opacity(canSubmit ? 1 : 0.55),
+                                        in: RoundedRectangle(cornerRadius: 14))
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.white)
-                        .foregroundStyle(BYU.navy)
+                        .buttonStyle(.plain)
                         .disabled(!canSubmit)
 
                         Button {

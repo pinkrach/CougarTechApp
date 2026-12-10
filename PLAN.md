@@ -172,4 +172,12 @@ Estimates are AI-assisted build minutes. The In list goes past the 35-minute gui
   - **Lane tabs grouped by assignment:** each Lane tab (not All) shows **Assigned to you** first, then **Unassigned**, then **Assigned to others**, each with a count, and hides empty groups. The chosen sort applies inside each group. All stays one stream.
   - **Sort:** moved from the navy toolbar into the lane header, next to the list it sorts.
   - **New data:** `technicians` table (email, name, role, on_shift, shift_started_at), in `supabase/002_login_and_shifts.sql`. `assigned_to` and log `technician` still hold the person's name.
+- **Iteration 4, clarity pass** (a review of the app as a new staff member would see it):
+  - **Colors:** burgundy now means only the Contact Owner lane. "Unassigned" is a neutral gray outline, errors use system red, and the timer text stays gray when it's fine and only turns amber or red when late (the colored side bar still shows all three). Team-strip badges use one navy style.
+  - **Less above the list:** the team strip is a slim row (small avatars, a green dot means on shift, "You" for yourself).
+  - **Off shift is obvious:** a royal "You're off shift · Start shift" banner shows until you start your shift.
+  - **Cards:** Warranty and Apple are labeled chips on the device line instead of bare icons. The sort chip reads "Sort: Lane".
+  - **Detail:** "Last left off" shows the latest *written* note, not automatic activity like "Moved to In Progress". Status (lane, timer, Record contact) and "Who's on it" (assigned, Claim, Escalate) are now separate cards. In the log, automatic activity is a small gray line and written notes stay as cards. The #numbers are gone.
+  - **Login:** the disabled Sign in button stays visible (white at partial opacity) instead of disappearing into the navy.
+  - **Bug found and fixed:** the first slim team strip caused SwiftUI to rebuild it forever (100% CPU, stuck on the loading spinner). I rebuilt it from the earlier working strip.
 - **Security (earlier, now fixed):** RLS was off before login existed; Iteration 3 turned it on for signed-in users only.

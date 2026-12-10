@@ -6,14 +6,14 @@ enum TeamTarget: Hashable {
     case unassigned
 }
 
-/// Strip of all staff under the header. On-shift people are bright with a green dot.
+/// Slim strip of all staff under the header. On-shift people are bright with a green dot.
 /// Morgan carries the Apple badge; the last bubble is the Unassigned queue.
 struct TeamStrip: View {
     @Environment(WorkOrderStore.self) private var store
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 14) {
+            HStack(spacing: 16) {
                 ForEach(store.technicians.sorted { ($0.onShift ? 0 : 1, $0.name) < ($1.onShift ? 0 : 1, $1.name) }) { tech in
                     NavigationLink(value: TeamTarget.person(tech)) {
                         bubble(tech)
@@ -23,19 +23,18 @@ struct TeamStrip: View {
                 NavigationLink(value: TeamTarget.unassigned) {
                     VStack(spacing: 4) {
                         Image(systemName: "tray.full.fill")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(BYU.navy)
-                            .frame(width: 40, height: 40)
-                            .background(BYU.lightBlue.opacity(0.5), in: Circle())
-                            .overlay(alignment: .topTrailing) { badge(unassignedCount, color: BYU.burgundy) }
+                            .frame(width: 30, height: 30)
+                            .background(BYU.background, in: Circle())
+                            .overlay(alignment: .topTrailing) { badge(unassignedCount, color: BYU.navy) }
                         Text("Queue").font(.caption2.weight(.semibold)).foregroundStyle(BYU.navy)
-                        Text("Unassigned").font(.system(size: 9)).foregroundStyle(.secondary)
                     }
                 }
                 .buttonStyle(.plain)
             }
             .padding(.horizontal)
-            .padding(.vertical, 8)
+            .padding(.vertical, 6)
         }
         .background(.white)
         .overlay(alignment: .bottom) { Divider() }
@@ -47,29 +46,26 @@ struct TeamStrip: View {
 
     private func bubble(_ tech: Technician) -> some View {
         let isMe = tech.email == store.me?.email
-        return VStack(spacing: 4) {
-            TechAvatar(name: tech.name, size: 40)
+        return VStack(spacing: 2) {
+            TechAvatar(name: tech.name, size: 30)
                 .opacity(tech.onShift ? 1 : 0.35)
                 .overlay(Circle().stroke(isMe ? BYU.royal : .clear, lineWidth: 2).padding(-3))
                 .overlay(alignment: .bottomTrailing) {
                     Circle()
                         .fill(tech.onShift ? Color.green : Color.gray.opacity(0.5))
-                        .frame(width: 12, height: 12)
+                        .frame(width: 9, height: 9)
                         .overlay(Circle().stroke(.white, lineWidth: 2))
                 }
                 .overlay(alignment: .topTrailing) {
                     if tech.role == .appleTechnician {
-                        badge(store.count(in: nil, apple: true), color: .black, icon: "apple.logo")
+                        badge(store.count(in: nil, apple: true), color: BYU.navy, icon: "apple.logo")
                     } else {
-                        badge(store.assigned(to: tech.name).count, color: BYU.royal)
+                        badge(store.assigned(to: tech.name).count, color: BYU.navy)
                     }
                 }
-            Text(isMe ? "\(tech.name) (you)" : tech.name)
+            Text(isMe ? "You" : tech.name)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(BYU.navy)
-            Text(tech.onShift ? "On shift" : "Off")
-                .font(.system(size: 9))
-                .foregroundStyle(tech.onShift ? .green : .secondary)
         }
     }
 

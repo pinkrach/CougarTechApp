@@ -140,6 +140,12 @@ struct LogEntry: Codable, Identifiable, Hashable {
     var technician: String
     var note: String
     var createdAt: Date = Date()
+
+    /// Entries the app writes on its own (moves, contacts, claims, hand-offs), not a Technician's note.
+    var isAutomatic: Bool {
+        ["Moved to ", "Contacted customer", "Claimed by ", "Assigned to ", "Released to the queue",
+         "End of shift:", "Work order created at intake"].contains { note.hasPrefix($0) }
+    }
 }
 
 extension Date {

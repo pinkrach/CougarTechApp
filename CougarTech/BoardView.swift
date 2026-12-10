@@ -28,6 +28,7 @@ struct BoardView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                if store.me?.onShift == false { offShiftBanner }
                 TeamStrip()
                 header
                 TabView(selection: $selection) {
@@ -68,13 +69,35 @@ struct BoardView: View {
                     Text(message)
                         .font(.footnote)
                         .padding(10)
-                        .background(BYU.burgundy, in: RoundedRectangle(cornerRadius: 10))
+                        .background(Color.red.opacity(0.9), in: RoundedRectangle(cornerRadius: 10))
                         .foregroundStyle(.white)
                         .padding()
                         .padding(.bottom, 70)
                 }
             }
         }
+    }
+
+    /// Shown while the signed-in Technician hasn't started their shift.
+    private var offShiftBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "moon.zzz.fill")
+            Text("You're off shift").font(.subheadline.weight(.semibold))
+            Spacer()
+            Button {
+                Task { await store.startShift() }
+            } label: {
+                Label("Start shift", systemImage: "sun.max.fill")
+                    .font(.subheadline.weight(.bold))
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.white)
+            .foregroundStyle(BYU.navy)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(BYU.royal)
     }
 
     private func countLabel(_ n: Int) -> String { n == 1 ? "1 work order" : "\(n) work orders" }
@@ -102,7 +125,7 @@ struct BoardView: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "arrow.up.arrow.down")
-                    Text(store.sort.rawValue)
+                    Text("Sort: \(store.sort.rawValue)")
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(BYU.royal)
@@ -194,9 +217,9 @@ private struct LaneList: View {
                     let me = store.myName
                     group("Assigned to you", icon: "person.crop.circle.fill", color: BYU.royal,
                           orders.filter { $0.assignedTo == me })
-                    group("Unassigned", icon: "tray.fill", color: BYU.burgundy,
+                    group("Unassigned", icon: "tray.fill", color: BYU.navy,
                           orders.filter { $0.assignedTo == nil })
-                    group("Assigned to others", icon: "person.2.fill", color: BYU.navy.opacity(0.6),
+                    group("Assigned to others", icon: "person.2.fill", color: .secondary,
                           orders.filter { $0.assignedTo != nil && $0.assignedTo != me })
                 }
             }
@@ -255,7 +278,10 @@ struct WorkOrderCard: View {
                 }
                 HStack(spacing: 6) {
                     Image(systemName: "laptopcomputer")
-                    Text(order.device)
+                    Text(order.device).lineLimit(1)
+                    Spacer(minLength: 4)
+                    if order.underWarranty { InfoChip(text: "Warranty") }
+                    if order.needsAppleTech { InfoChip(text: "Apple", icon: "apple.logo") }
                 }
                 .font(.subheadline.weight(.medium))
                 Text(order.problem)
@@ -268,13 +294,7 @@ struct WorkOrderCard: View {
                             .foregroundStyle(.secondary)
                     } else {
                         Label("Contacted \(order.lastContactedAt.shortAgo)", systemImage: "phone.fill")
-                            .foregroundStyle(followUp.color)
-                    }
-                    if order.underWarranty {
-                        Image(systemName: "checkmark.seal.fill").foregroundStyle(BYU.blue)
-                    }
-                    if order.needsAppleTech {
-                        Image(systemName: "apple.logo").foregroundStyle(.black)
+                            .foregroundStyle(followUp == .green ? Color.secondary : followUp.color)
                     }
                     Spacer(minLength: 0)
                     OwnerBadge(name: order.assignedTo)
@@ -301,10 +321,28 @@ struct OwnerBadge: View {
         } else {
             Label("Unassigned", systemImage: "tray")
                 .font(.caption2.bold())
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 7).padding(.vertical, 3)
-                .background(BYU.burgundy.opacity(0.1), in: Capsule())
-                .foregroundStyle(BYU.burgundy)
+                .overlay(Capsule().stroke(Color.gray.opacity(0.4), lineWidth: 1))
+                .foregroundStyle(.secondary)
         }
+    }
+}
+
+/// Small neutral labeled chip on a card ("Warranty", "Apple").
+struct InfoChip: View {
+    let text: String
+    var icon: String?
+    var body: some View {
+        HStack(spacing: 3) {
+            if let icon { Image(systemName: icon) }
+            Text(text)
+        }
+        .font(.caption2.bold())
+        .padding(.horizontal, 6).padding(.vertical, 2)
+        .background(BYU.background, in: Capsule())
+        .foregroundStyle(BYU.navy)
     }
 }
 
