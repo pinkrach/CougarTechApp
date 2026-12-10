@@ -9,10 +9,10 @@ enum SortOption: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// What to do with one owned Work Order when its owner ends their shift.
+/// What to do with one assigned Work Order when its Assigned Technician ends their shift.
 enum HandOff: Hashable {
     case release          // back to the queue, Unassigned
-    case keep             // stays with the owner
+    case keep             // stays assigned to the same Technician
     case handTo(String)   // another Technician's name
 }
 
@@ -107,7 +107,7 @@ final class WorkOrderStore {
         filter(lane, apple: apple).count
     }
 
-    func owned(by name: String) -> [WorkOrder] {
+    func assigned(to name: String) -> [WorkOrder] {
         sorted(orders.filter { $0.assignedTo == name && $0.lane != .complete })
     }
 
@@ -207,7 +207,7 @@ final class WorkOrderStore {
         await run { replace(try await api.update(order)) }
     }
 
-    /// Set or clear the owner, and log it.
+    /// Set or clear the Assigned Technician, and log it.
     func assign(_ order: WorkOrder, to name: String?) async {
         guard order.assignedTo != name else { return }
         var updated = order

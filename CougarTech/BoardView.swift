@@ -253,7 +253,7 @@ struct WorkOrderCard: View {
     }
 }
 
-/// Owner's avatar + name, or an "Unassigned" pill.
+/// Assigned Technician's avatar + name, or an "Unassigned" pill.
 struct OwnerBadge: View {
     let name: String?
     var body: some View {

@@ -28,20 +28,20 @@ _Avoid_: permission, access level
 A Technician who has started their shift and hasn't ended it. Signing in does not put you On Shift; starting a shift does.
 _Avoid_: online, active, logged in
 
-**Owner**:
-The Technician who currently owns a Work Order: the name on the label stuck to the computer. A Work Order has at most one Owner. The brief calls this the "assigned technician."
-_Avoid_: assignee, worker
+**Assigned Technician**:
+The Technician a Work Order is assigned to right now: the name on the label stuck to the computer. A Work Order has at most one. Shown as "Assigned to" in the app.
+_Avoid_: owner (in this shop "owner" means the customer, as in the Contact Owner Lane), assignee, worker
 
 **Queue**:
-The open Work Orders (anything not Complete) that have no Owner. Any Technician can **Claim** one, which makes them the Owner.
+The open Work Orders (anything not Complete) with no Assigned Technician. Any Technician can **Claim** one, which assigns it to them.
 _Avoid_: backlog, pool, unassigned list
 
 **Hand-off**:
-What happens to an Owner's open Work Orders when they end their shift. Each one is handed to another On Shift Technician, released to the Queue, or kept.
+What happens to a Technician's assigned open Work Orders when they end their shift. Each one is handed to another On Shift Technician, released to the Queue, or kept.
 _Avoid_: transfer, reassignment
 
 **Escalated**:
-A Work Order flagged for the Apple-certified Technician (Morgan). Escalated Work Orders make up Morgan's Apple queue. Escalating changes nothing else: Lane and Owner stay as they were.
+A Work Order flagged for the Apple-certified Technician (Morgan). Escalated Work Orders make up Morgan's Apple queue. Escalating changes nothing else: Lane and Assigned Technician stay as they were.
 _Avoid_: Apple job, transferred
 
 **Log Entry**:

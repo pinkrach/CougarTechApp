@@ -61,7 +61,7 @@ struct TeamStrip: View {
                     if tech.role == .appleTechnician {
                         badge(store.count(in: nil, apple: true), color: .black, icon: "apple.logo")
                     } else {
-                        badge(store.owned(by: tech.name).count, color: BYU.royal)
+                        badge(store.assigned(to: tech.name).count, color: BYU.royal)
                     }
                 }
             Text(isMe ? "\(tech.name) (you)" : tech.name)
@@ -132,14 +132,14 @@ struct ProfileMenu: View {
     }
 }
 
-/// End of shift: decide what happens to each Work Order you own, then go off shift.
+/// End of shift: decide what happens to each Work Order assigned to you, then go off shift.
 struct EndShiftSheet: View {
     @Environment(WorkOrderStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var choices: [UUID: HandOff] = [:]
     @State private var saving = false
 
-    private var mine: [WorkOrder] { store.owned(by: store.myName) }
+    private var mine: [WorkOrder] { store.assigned(to: store.myName) }
     private var teammates: [Technician] {
         store.onShift.filter { $0.email != store.me?.email && $0.role != .frontDesk }
     }
@@ -153,9 +153,9 @@ struct EndShiftSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 if mine.isEmpty {
-                    Section { Text("You don't own any open work orders.") }
+                    Section { Text("No open work orders are assigned to you.") }
                 } else {
-                    Section("Your open work orders (\(mine.count))") {
+                    Section("Assigned to you (\(mine.count))") {
                         ForEach(mine) { order in
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack {
@@ -204,7 +204,7 @@ struct EndShiftSheet: View {
     }
 }
 
-/// One Technician's work (Morgan also sees the Apple queue), or the Unassigned queue.
+/// Work assigned to one Technician (Morgan also sees the Apple queue), or the Unassigned queue.
 struct TeamMemberView: View {
     @Environment(WorkOrderStore.self) private var store
     let target: TeamTarget
@@ -221,11 +221,11 @@ struct TeamMemberView: View {
                                 empty: "No escalated work orders.",
                                 orders: store.orders(in: nil, apple: true))
                     }
-                    section("Owns", icon: "person.fill",
-                            empty: "\(live.name) doesn't own any open work orders.",
-                            orders: store.owned(by: live.name))
+                    section("Assigned to \(live.name)", icon: "person.fill",
+                            empty: "No open work orders are assigned to \(live.name).",
+                            orders: store.assigned(to: live.name))
                 case .unassigned:
-                    Text("Work orders nobody owns yet. Open one and tap Claim to take it.")
+                    Text("Open work orders with no one assigned. Open one and tap Claim to take it.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     section("Unassigned", icon: "tray.full.fill",

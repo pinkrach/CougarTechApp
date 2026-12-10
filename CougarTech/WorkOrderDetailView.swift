@@ -127,7 +127,7 @@ struct WorkOrderDetailView: View {
             }
             Divider()
             HStack {
-                Text("Owner").foregroundStyle(.secondary)
+                Text("Assigned to").foregroundStyle(.secondary)
                 Spacer()
                 Menu {
                     Button {
