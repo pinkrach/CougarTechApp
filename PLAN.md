@@ -6,18 +6,21 @@ IS 543 Final Exam · SwiftUI + Supabase · iOS Simulator
 
 The Cougar Tech repair desk tracks every repair on a handwritten form pinned to a four-lane board. Contact info is hard to read. The board can only be seen from the desk. Technicians hand off work at shift change by reading each other's handwriting. And nothing warns anyone when a customer hasn't heard from the shop in days. This app replaces the form and the board. Each Work Order is recorded with required fields and sits in one of four Lanes that anyone can see. It carries a timestamped log of who did what, and it shows a green/amber/red Follow-up Timer, so no customer goes 48 hours without contact.
 
-Terms used in this plan (Work Order, Lane, Board, Technician, Acting Technician, Assigned Technician, Log Entry, Contact, Follow-up Timer, Escalated, Archived) are defined in `CONTEXT.md`.
+Terms used in this plan (Work Order, Board, Lane, Technician, Role, On Shift, Assigned Technician, Queue, Hand-off, Escalated, Log Entry, Contact, Follow-up Timer, Device Type, Archived) are defined in `CONTEXT.md`.
+
+> **Final-build note:** this plan was updated at the end of the project to describe the app as built. The original plan had no login, an "Acting as" picker and RLS off. Every change from that plan, and why, is in **Deviations** at the bottom.
 
 ## Stack & persistence
 
-- **SwiftUI** for iOS, run in the iOS Simulator.
-- **Supabase** (Postgres) through the `supabase-swift` client, with the anon key. There's no login, so RLS is off on both tables (or there's an allow-all policy).
-- **Why:** I built Harmony on SwiftUI + Supabase, so the setup is familiar. Data lives in a real database, so it survives restarts and can be seen from any device. That matches the brief's goal of "visible to everyone".
-- **Risk I accepted:** Supabase setup costs about 12 minutes, compared with about 3 for SwiftData. A network or key problem mid-demo would hurt. If setup goes badly, the fallback is SwiftData with the same fields, logged under Deviations.
+- **SwiftUI** for iOS 18, run in the iOS Simulator.
+- **Supabase** (Postgres + Auth), called through a small URLSession wrapper over its REST API (`SupabaseAPI.swift`, `AuthAPI.swift`), with no SDK package.
+- **Login:** Supabase Auth email + password. The session is kept with a refresh token, so relaunching the app keeps you signed in.
+- **Security:** RLS is **on** for all three tables. Only signed-in users (`authenticated`) can read or write, so the publishable key alone can't see customer data. The key lives in a gitignored `Secrets.swift`.
+- **Why:** I built Harmony on SwiftUI + Supabase, so the setup is familiar. Data lives in a real database, so it survives restarts and every staff member sees the same Board. That matches the brief's goal of "visible to everyone".
+- **Why it fits the time:** two tables and a thin REST wrapper. The original estimate was about 12 minutes of setup against about 3 for SwiftData. The risk I accepted was a network or key problem mid-demo, with SwiftData as the fallback. It wasn't needed.
+- **SQL, run in order:** `schema_and_seed.sql` → `002_login_and_shifts.sql` → `003_device_type.sql` → `004_more_test_orders.sql`.
 
 ## Data model
-
-Technicians are a hard-coded enum in the app, not a table: **Alex** (Tech A), **Sam** (Tech B), **Morgan** (Apple-certified).
 
 **`work_orders`**
 
@@ -25,17 +28,18 @@ Technicians are a hard-coded enum in the app, not a table: **Alex** (Tech A), **
 |---|---|---|
 | id | uuid PK | |
 | customer_name | text | required |
-| phone | text, nullable | phone or email required (see edge cases) |
+| phone | text, nullable | phone or email required (check constraint) |
 | email | text, nullable | |
 | device_make | text | required |
 | device_model | text | required |
+| device_type | text | `phone` · `tablet` · `laptop` · `earbuds`; default `laptop`; picks the card icon |
 | problem | text | required, multi-line |
 | under_warranty | bool | toggle at intake, shown on card |
 | lane | text | `ready` · `in_progress` · `contact_owner` · `complete`; starts at `ready` |
-| last_contacted_at | timestamptz | set to created_at at intake; reset by Record contact |
+| last_contacted_at | timestamptz | set at intake; reset by Record contact |
 | is_archived | bool | default false; "delete" sets it to true |
-| needs_apple_tech | bool | default false (Bonus: Apple escalation) |
-| assigned_to | text, nullable | technician name (Bonus: Assigned tech) |
+| needs_apple_tech | bool | Escalated to Morgan (Bonus) |
+| assigned_to | text, nullable | Assigned Technician's name; null = in the Queue (Bonus) |
 | created_at | timestamptz | default now() |
 
 **`log_entries`**
@@ -43,51 +47,67 @@ Technicians are a hard-coded enum in the app, not a table: **Alex** (Tech A), **
 | Field | Type | Notes |
 |---|---|---|
 | id | uuid PK | |
-| work_order_id | uuid FK → work_orders.id | one Work Order has many Log Entries |
-| technician | text | defaults to the Acting Technician; can be changed by dropdown |
+| work_order_id | uuid FK → work_orders.id | cascade delete; one Work Order has many Log Entries |
+| technician | text | defaults to the signed-in person; can be changed in the Add entry sheet |
 | note | text | |
 | created_at | timestamptz | default now() |
 
-**Relationships:** one `work_orders` row has many `log_entries` rows. Technician is a value on both tables, not a foreign key.
+**`technicians`** (the staff list)
 
-**App-side only (not stored):** the Acting Technician (a toolbar picker), and the timer color, which is computed from `last_contacted_at` and `lane`.
+| Field | Type | Notes |
+|---|---|---|
+| email | text PK | matches the Supabase Auth login |
+| name | text, unique | what cards and the log show |
+| role | text | `front_desk` · `technician` · `apple_technician`; a label only |
+| on_shift | bool | Start shift / End shift |
+| shift_started_at | timestamptz, nullable | |
+
+**Relationships:** one Work Order has many Log Entries. `assigned_to` and `log_entries.technician` hold a staff member's *name*, not a foreign key, so the log keeps its history even if someone leaves.
+
+**Computed in the app, not stored:** the timer color (from `last_contacted_at` and `lane`) and whether a Log Entry is automatic (a lane move, contact or claim) or a written note.
+
+**Seed data:** staff Jordan (Front desk), Alex and Sam (Technicians), Morgan (Apple-certified). Orders: Priya Shah (amber), Tom Nguyen (red), Marcus Lee (iPhone, Ready) and Emily Park (AirPods, Complete, Sam's).
 
 ## Screens & user flows
 
-1. **Board (home)**
-   - Toolbar: an **Acting as** picker (Alex / Sam / Morgan) and a **+** button.
-   - Swipeable paging tabs: **All** (the running stream), **Ready**, **In Progress**, **Contact Owner**, **Complete**. An **Apple** tab is a Bonus. A tab strip at the top and left/right arrow hints show that you can swipe.
-   - A **Sort** menu that applies inside every tab: Lane (default), Most overdue, Newest, Customer name.
-   - Each card shows the customer, make and model, the lane, a warranty badge and the timer color. A bonus Apple badge and assigned tech appear when set.
-   - Archived Work Orders never appear.
-2. **Intake / Edit form** (one form, used in both modes)
-   - Fields: customer name, phone, email, make, model, problem and a warranty toggle.
+1. **Login**
+   - Opens on **Sign in** (email + password). A secondary **New here? Create account** button switches to sign-up: name, email, password and a **Role** dropdown.
+2. **Board (home)**
+   - Navy header with your profile menu (Start shift / End shift… / Sign out) on the left and **+** on the right.
+   - **Team strip:** everyone on staff, with a green dot when On Shift and a count of their assigned orders. Morgan's bubble has the Apple queue. The last bubble is the **Queue** (unassigned orders). Tapping any of them opens that list.
+   - An **off-shift banner** ("You're off shift · Start shift") shows until you start your shift.
+   - A lane header with the current lane, its count and **Sort** (Lane, Most overdue, Newest, Customer).
+   - A **bottom bar** with **All** plus the four Lanes, each with a count. You can also swipe between them.
+   - On a Lane tab, cards are grouped **Assigned to you → Unassigned → Assigned to others**. All is one stream.
+   - Each card shows the customer, a device-type icon with make and model, the problem, Warranty and Apple chips, "Contacted … ago" in the timer color, the lane (on All), and the Assigned Technician or "Unassigned".
+3. **Intake / Edit form** (one form for both)
+   - Fields: customer name, phone, email, **device type** (Phone / Tablet / Laptop / Earbuds), make, model, warranty toggle and problem.
    - Save stays disabled until name, make, model and problem are filled in, plus a phone or an email.
-   - In create mode, saving makes a Ready Work Order with last_contacted_at = now. In edit mode, the form opens pre-filled and saving updates the order.
-3. **Work Order detail**, from top to bottom:
-   - **Last left off:** the newest Log Entry, pinned on top (shift handoff view).
-   - Customer and device fields, plus an **Edit** button.
-   - A **Lane** picker that can move to any Lane.
-   - **Record contact.**
-   - **Escalate to Morgan** toggle and **Assigned to** dropdown (both Bonus).
-   - The **full log**, newest first, with **Add entry**. Each entry has a note field and a technician dropdown that defaults to the Acting Technician.
-   - **Archive**, behind a confirm alert.
+4. **Work Order detail**, top to bottom:
+   - **Last left off:** the newest *written* note (shift hand-off view).
+   - **Status:** Lane picker, timer dot with "Last contact … ago", and **Record contact**.
+   - **Who's on it:** **Claim** / **Take over** (top right), Assigned to dropdown (any person, or Release to queue), and **Escalate to Morgan (Apple)**.
+   - **Customer & device.**
+   - **Technician Log:** a **+ Add entry** button (top right), then the timeline, newest first. Written notes are cards; automatic activity is a small gray line.
+   - **Edit** in the nav bar and **Archive** at the bottom, behind a confirm alert.
+5. **End shift sheet:** lists your open orders. For each one, hand it to a teammate who is on shift, release it to the Queue, or keep it.
 
 **A Work Order's journey:**
-1. The front desk taps **+** and fills in intake. The order appears in **Ready**, green.
-2. A tech opens it, moves it to **In Progress** (auto-logged) and adds a diagnosis Log Entry.
-3. At shift change, the next tech opens it, reads **Last left off**, and adds their own entry.
-4. When the customer needs a call, someone moves it to **Contact Owner**. After calling, they tap **Record contact**, which resets the timer and logs it.
-5. Once the device is handed back, someone moves it to **Complete**. The timer stops.
+1. Jordan at the front desk signs in, taps **+** and fills in intake. The order appears in **Ready**, green, in the Queue.
+2. Alex starts a shift, claims it, moves it to **In Progress** (auto-logged) and adds a diagnosis note.
+3. At shift change Alex taps **End shift…** and hands it to Sam. Sam opens it, reads **Last left off** and adds their own note.
+4. If it's an Apple device, someone turns on **Escalate to Morgan**, and it shows in Morgan's Apple queue.
+5. When the customer needs a call, someone moves it to **Contact Owner**. After calling, they tap **Record contact**, which resets the timer and logs it.
+6. Once the device is handed back, someone moves it to **Complete**. The timer stops.
 
 ## Lane & timer rules
 
-- **What moves a card:** any Technician, from the Lane picker on the detail screen. Any Lane can go to any other Lane, with no forward-only rule, so a mis-tap can be undone.
-- **Every Lane move writes a Log Entry** automatically ("Moved to In Progress"), stamped with the selected technician.
-- **Timer start:** intake counts as the first Contact, so `last_contacted_at = created_at` and a new order starts green.
-- **What resets the timer:** only **Record contact**. It sets `last_contacted_at = now` and auto-logs "Contacted customer" by the selected technician.
-- **Colors:** green under 24 hours, amber from 24 to 48 hours, red over 48 hours since `last_contacted_at`.
-- **Complete stops the timer:** Complete cards show no color and don't count as overdue. The Most overdue sort puts them last.
+- **What moves a card:** anyone signed in, from the Lane picker on the detail screen. Any Lane can go to any other Lane, with no forward-only rule, so a mis-tap can be undone.
+- **Every Lane move writes a Log Entry** automatically ("Moved to In Progress"), stamped with the signed-in person.
+- **Timer start:** intake counts as the first Contact, so a new order starts green.
+- **What resets the timer:** only **Record contact**. It sets `last_contacted_at = now` and auto-logs "Contacted customer".
+- **Colors:** green under 24 hours, amber from 24 to 48 hours, red over 48 hours since `last_contacted_at`. Shown on each card's "Contacted … ago" line and the detail screen's timer dot.
+- **Complete stops the timer:** Complete orders show no timer color and don't count as overdue. The Most overdue sort puts them last.
 
 ## Decisions & edge cases
 
@@ -95,60 +115,77 @@ Edge cases the brief doesn't spell out, and how I resolved them:
 
 1. **Does the timer keep running after Complete?** No. It stops at Complete, so there's no color and the order isn't counted as overdue. A finished order shouldn't nag anyone.
 2. **Does moving a card into Contact Owner reset the timer?** No. Contact Owner means "this customer *needs* a call." Only a recorded Contact resets the timer, so moving the card can't hide an overdue customer.
-3. **What if intake has neither a phone nor an email?** Save is blocked until at least one is entered, because a Work Order you can't follow up on breaks the 48-hour rule from day one.
-4. **Does escalating to Morgan change the Lane or owner?** No, it only sets the flag. The order keeps its Lane and Assigned Technician, and Morgan picks it up from the Apple tab manually.
-5. **Who wrote a Log Entry when one tech enters work for another?** The entry's technician is a dropdown that defaults to the Acting Technician but can be changed, so the log names the person who did the work.
-6. **What does "delete" mean?** Archive. The order is hidden from every tab but kept in the database with its log, so a mistaken delete doesn't destroy history.
+3. **What if intake has neither a phone nor an email?** Save is blocked until at least one is entered, and the database enforces it too, because an order you can't follow up on breaks the 48-hour rule from day one.
+4. **Does escalating to Morgan change the Lane or the assignment?** No, it only sets the flag. The order keeps its Lane and Assigned Technician and shows up in Morgan's Apple queue.
+5. **Who wrote a Log Entry when one tech enters work for another?** The Add entry sheet defaults to the signed-in person but can be changed, so the log names whoever did the work.
+6. **What does "delete" mean?** Archive. The order is hidden everywhere but kept in the database with its log, so a mistaken delete doesn't destroy history.
+7. **What happens to someone's orders when their shift ends?** The End shift sheet makes them decide for each open order: hand it to someone on shift, release it to the Queue, or keep it. Every choice is logged, so nothing is silently orphaned.
+8. **What if "Last left off" would only show automatic activity?** It skips lane moves, contacts and claims, and shows the newest *written* note. If there isn't one, it prompts the tech to add one.
+9. **What if two people sign up with the same name?** The second sign-up is rejected with a friendly message, because names are how cards and the log identify people.
 
 Other decisions:
 
-- Technician identity comes from an **Acting as** picker, not a login. Login and roles are Tier 3 and out of scope.
-- Edit reuses the intake form instead of inline editing (less save-timing trouble with Supabase).
-- The board is swipeable tabs with an **All** stream, not four side-by-side columns, because that reads better at phone width. It still shows all four Lanes for R2.
+- **Roles are labels, not permissions.** Anyone signed in can do anything. A small shop doesn't need locked-down roles, and it kept the build simple.
+- **Self sign-up with no approval**, by choice. Confirm email is off so new staff can sign in right away.
+- **Shifts are separate from login.** Signing in doesn't put you on shift, so a manager can check the Board without appearing as working.
+- **"Assigned to", not "Owner"**, because the Contact Owner Lane already uses "owner" for the customer.
+- **Edit reuses the intake form** instead of inline editing, which avoids save-timing trouble with Supabase.
+- **The Board is swipeable tabs with an All stream**, not four side-by-side columns, because that reads better at phone width. The bottom bar still shows all four Lanes at once for R2.
+- **Burgundy means only Contact Owner.** Other states use neutral grays, so color always carries meaning.
 - **Demo recording:** screen-record the Simulator, then add captions in Google Vids. There's no in-app caption banner.
 
 ## Scope
 
-Estimates are AI-assisted build minutes. The In list goes past the 35-minute guideline by choice: I'm keeping every feature I planned and relying on Claude Code's speed and the 80-point floor. If I run long, I cut in this order: Newest and Customer sorts, then swipe paging and arrows (plain tabs still count), then the auto log entry on Lane moves.
+**Required (R1–R6), all built:**
 
-**In (Required, R1–R6, plus two cheap Tier 2 features):**
+Minutes are the AI-assisted estimates from the original plan.
 
 | Feature | Covers | Min |
 |---|---|---|
-| Supabase project, tables, client, models | all | 12 |
-| Seed data (brief's sample data) | demo | 3 |
-| Board: swipeable tabs, All stream, cards, arrow hints | R2 | 11 |
-| Timer colors on cards | R6 | 3 |
-| Sorts: Lane, Most overdue, Newest, Customer | R2 / Tier 2 follow-up queue | 4 |
+| Supabase tables, REST wrapper, models, seed | all | 15 |
 | Intake form + validation (phone or email) | R1 | 7 |
-| Edit (reuse form) | R3 | 2 |
-| Lane picker + auto log on move | R3 | 6 |
+| Board: All + four Lanes, swipe + bottom bar, cards, sort | R2 | 15 |
+| Detail: Edit (reused form), Lane picker with auto log | R3 | 8 |
 | Archive with confirm | R4 | 3 |
-| Acting as picker + per-entry technician dropdown | R5 | 5 |
-| Log list + Add entry + Last left off card | R5 / Tier 2 handoff | 4 |
-| Record contact (reset + auto log) | R6 | 3 |
-| **Total In** | | **~63** |
+| Technician Log, Add entry, Last left off | R5 | 9 |
+| Timer colors + Record contact | R6 | 6 |
+| **Total required** | | **~63** |
 
-**Bonus I'll attempt, after R1–R6 all work, best points per minute first:**
+**Bonus features built:**
 
-| Feature | Points | Min |
+The first two were planned. The rest were added in later iterations, with no up-front estimate.
+
+| Feature | Tier | Min |
 |---|---|---|
-| Assigned technician dropdown + shown on card | +2 | 3 |
-| Apple escalation: toggle, badge, Apple tab | +2 | 4 |
+| Assigned Technician: claim, assign, release, shown on every card, grouped lane lists | Tier 2 | 3 planned |
+| Apple escalation: toggle, Apple chip, Morgan's Apple queue | Tier 2 | 4 planned |
+| Shift hand-off view: Last left off + End shift hand-off sheet | Tier 2 | added |
+| Follow-up queue: Most overdue sort + colored timer text | Tier 2 | added |
+| Login and roles: Supabase Auth, self sign-up, roles, shifts, RLS on | Tier 3 | added |
+| Device type picker with matching icons | extra | added |
 
-**Explicitly out:** login and roles, search box, local push notifications, customer email/SMS, camera/QR, metrics, drag-and-drop between lanes, an in-app caption banner, a shipped TestFlight build.
+**Explicitly out:** search box, local push notifications, customer email/SMS, camera/QR, metrics, drag-and-drop between lanes, role-based permissions, manager approval of sign-ups, an in-app caption banner, a shipped TestFlight build.
 
-## Build order
+## Build order (as built)
 
-1. **Supabase + seed:** create both tables (RLS off), add the Swift client and models. Seed Alex/Sam/Morgan as the enum, plus **Priya Shah**, HP Pavilion 15, RAM upgrade to 16 GB, In Progress, last contacted 30 hours ago (amber), and **Tom Nguyen**, Dell XPS 13, Windows won't boot, In Progress, last contacted 3 days ago (red). Each gets one Log Entry.
-2. **Board:** tabs, All stream, cards, timer colors (R2, R6 colors).
-3. **Intake form** with validation, saving to Ready (R1).
-4. **Detail:** fields, Edit (reused form), Lane picker with auto log, Archive (R3, R4).
-5. **Log:** Acting as picker, Add entry with technician dropdown, Last left off card, Record contact (R5, R6 reset).
-6. **Sorts + swipe paging and arrows.**
-7. **Bonus:** Assigned technician, then Apple escalation.
+1. **Supabase + seed:** `work_orders` and `log_entries`, the REST wrapper and models, and Priya (amber) and Tom (red).
+2. **Board, intake, detail, log and Record contact** together, plus the sort menu and the Assigned to and Escalate controls.
+3. **Iteration 1:** BYU styling and a clearer Technician Log.
+4. **Iteration 2:** bottom nav bar for the lanes, keeping swipe.
+5. **Iteration 3:** login, roles, shifts, hand-off, Queue, team strip and RLS (`002`).
+6. **Iteration 4:** clarity pass (colors, slimmer header, off-shift banner, written-note hand-off), then device type (`003`) and more test orders (`004`).
 
-**Demo (8 steps from the brief):** create Jane Doe's MacBook Pro 14" (cracked screen, under warranty) → show it in Ready → as Alex, move it to In Progress and add a diagnosis entry → as Sam, read Last left off and add an entry → escalate to Morgan (or caption "not built") → show Tom's red card and the Most overdue sort → move Jane's order to Contact Owner, Record contact, then Complete → edit a field, then archive an order. Record the Simulator and caption it in Google Vids, under 5 minutes.
+**Demo (8 steps from the brief):**
+1. Signed in as **Alex**, on shift: tap **+** and create Jane Doe's MacBook Pro 14" (Laptop, cracked screen, under warranty).
+2. Show it on the **Ready** tab, under Unassigned.
+3. As Alex: **Claim** it, move it to **In Progress**, and **+ Add entry** with a diagnosis.
+4. Sign out, sign in as **Sam**: open the order, read **Last left off** (Alex's note), and add the hand-off entry.
+5. Turn on **Escalate to Morgan**. Morgan's Apple badge in the team strip goes up.
+6. Show Tom's red "Contacted 3d ago" and **Sort: Most overdue**.
+7. Move Jane's order to **Contact Owner**, tap **Record contact** (timer resets to green), then move it to **Complete**.
+8. **Edit** a field on any order and save, then **Archive** an order.
+
+Record the Simulator and caption it in Google Vids, under 5 minutes.
 
 ## Deviations
 
@@ -182,3 +219,5 @@ Estimates are AI-assisted build minutes. The In list goes past the 35-minute gui
   - **Bug found and fixed:** the first slim team strip caused SwiftUI to rebuild it forever (100% CPU, stuck on the loading spinner). I rebuilt it from the earlier working strip.
 - **Device type:** intake and edit forms have a 4-way picker (Phone, Tablet, Laptop, Earbuds). Cards and the detail screen show the matching icon. This needs a new `device_type` column (`supabase/003_device_type.sql`), which defaults to laptop and guesses iPads, phones and AirPods for existing rows. The app still loads rows that have no device type.
 - **Security (earlier, now fixed):** RLS was off before login existed; Iteration 3 turned it on for signed-in users only.
+- **More test orders:** added Marcus Lee (iPhone, Ready) and Emily Park (AirPods, Complete, assigned to Sam) in `supabase/004_more_test_orders.sql`, so every Lane has an order and all four Device Types appear.
+- **End-of-project plan update:** the sections above Deviations were rewritten to describe the final app: login, the technicians table, RLS on, the new screens, three more edge cases (7–9), bonus status and the demo steps as they're done now. The Deviations entries keep the history of each change.
