@@ -1,0 +1,9 @@
+# Keys
+CougarTech/Secrets.swift
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+.DS_Store

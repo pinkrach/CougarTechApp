@@ -152,4 +152,7 @@ Estimates are AI-assisted build minutes. The In list goes past the 35-minute gui
 
 ## Deviations
 
-_None yet. While building, add one line per change: what changed and why._
+- **Supabase client:** used a small URLSession wrapper over Supabase's REST API (`SupabaseAPI.swift`) instead of the `supabase-swift` package. The app only needs five calls, and skipping the package removed package-resolution time and a dependency that could break mid-exam.
+- **Build order:** built steps 2–5 together (board, intake, detail, log, Record contact) once the tables were live, and the sort menu and both Bonus controls (Assigned to, Escalate to Morgan) came along cheaply in the same pass. The Apple *tab* is still to do.
+- **Seed contact info:** the brief's seed customers have no phone or email, so Priya got a fake 555 number and Tom an example.com email to satisfy the phone-or-email rule.
+- **Security (Out):** RLS is off because there's no login. In production, anyone with the app's key could read customer contact info. The fix would be login + roles (Tier 3) with RLS policies.
