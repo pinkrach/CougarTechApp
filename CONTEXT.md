@@ -8,6 +8,10 @@ The BYU Cougar Tech repair desk takes in customers' computers, fixes them, and h
 One repair job for one customer's device, from intake until the device goes back. It replaces the paper form.
 _Avoid_: ticket, job, form, card (a card is just how a Work Order looks on the Board)
 
+**Device Type**:
+The kind of device a Work Order is for: exactly one of Phone, Tablet, Laptop or Earbuds. It is chosen at intake.
+_Avoid_: category, AirPods (AirPods are one brand of Earbuds)
+
 **Board**:
 The view of every Work Order that isn't Archived, each one showing its Lane. It can be narrowed to one or more Lanes.
 _Avoid_: pin board, kanban

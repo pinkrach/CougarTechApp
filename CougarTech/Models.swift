@@ -79,6 +79,28 @@ enum FollowUp {
     }
 }
 
+/// What kind of device a Work Order is for. Chosen at intake; drives the card icon.
+enum DeviceType: String, Codable, CaseIterable, Identifiable {
+    case phone, tablet, laptop, earbuds
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .phone: "Phone"
+        case .tablet: "Tablet"
+        case .laptop: "Laptop"
+        case .earbuds: "Earbuds"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .phone: "iphone"
+        case .tablet: "ipad"
+        case .laptop: "laptopcomputer"
+        case .earbuds: "airpods"
+        }
+    }
+}
+
 struct WorkOrder: Codable, Identifiable, Hashable {
     var id: UUID = UUID()
     var customerName: String
@@ -86,6 +108,7 @@ struct WorkOrder: Codable, Identifiable, Hashable {
     var email: String?
     var deviceMake: String
     var deviceModel: String
+    var deviceType: DeviceType = .laptop
     var problem: String
     var underWarranty: Bool
     var lane: Lane = .ready
@@ -98,8 +121,40 @@ struct WorkOrder: Codable, Identifiable, Hashable {
     var device: String { "\(deviceMake) \(deviceModel)" }
 
     enum CodingKeys: String, CodingKey {
-        case id, customerName, phone, email, deviceMake, deviceModel, problem, underWarranty,
+        case id, customerName, phone, email, deviceMake, deviceModel, deviceType, problem, underWarranty,
              lane, lastContactedAt, isArchived, needsAppleTech, assignedTo, createdAt
+    }
+
+    init(id: UUID = UUID(), customerName: String, phone: String?, email: String?,
+         deviceMake: String, deviceModel: String, deviceType: DeviceType = .laptop,
+         problem: String, underWarranty: Bool, lane: Lane = .ready,
+         lastContactedAt: Date = Date(), isArchived: Bool = false, needsAppleTech: Bool = false,
+         assignedTo: String? = nil, createdAt: Date = Date()) {
+        self.id = id; self.customerName = customerName; self.phone = phone; self.email = email
+        self.deviceMake = deviceMake; self.deviceModel = deviceModel; self.deviceType = deviceType
+        self.problem = problem; self.underWarranty = underWarranty; self.lane = lane
+        self.lastContactedAt = lastContactedAt; self.isArchived = isArchived
+        self.needsAppleTech = needsAppleTech; self.assignedTo = assignedTo; self.createdAt = createdAt
+    }
+
+    /// Decode, treating device_type as optional so older rows still load.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        customerName = try c.decode(String.self, forKey: .customerName)
+        phone = try c.decodeIfPresent(String.self, forKey: .phone)
+        email = try c.decodeIfPresent(String.self, forKey: .email)
+        deviceMake = try c.decode(String.self, forKey: .deviceMake)
+        deviceModel = try c.decode(String.self, forKey: .deviceModel)
+        deviceType = try c.decodeIfPresent(DeviceType.self, forKey: .deviceType) ?? .laptop
+        problem = try c.decode(String.self, forKey: .problem)
+        underWarranty = try c.decode(Bool.self, forKey: .underWarranty)
+        lane = try c.decode(Lane.self, forKey: .lane)
+        lastContactedAt = try c.decode(Date.self, forKey: .lastContactedAt)
+        isArchived = try c.decode(Bool.self, forKey: .isArchived)
+        needsAppleTech = try c.decode(Bool.self, forKey: .needsAppleTech)
+        assignedTo = try c.decodeIfPresent(String.self, forKey: .assignedTo)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
     }
 
     /// Encode nils as JSON null so an edit can clear phone, email or assigned tech.
@@ -111,6 +166,7 @@ struct WorkOrder: Codable, Identifiable, Hashable {
         try c.encode(email, forKey: .email)
         try c.encode(deviceMake, forKey: .deviceMake)
         try c.encode(deviceModel, forKey: .deviceModel)
+        try c.encode(deviceType, forKey: .deviceType)
         try c.encode(problem, forKey: .problem)
         try c.encode(underWarranty, forKey: .underWarranty)
         try c.encode(lane, forKey: .lane)

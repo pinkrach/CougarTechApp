@@ -201,7 +201,7 @@ struct WorkOrderDetailView: View {
             infoRow("Customer", order.customerName)
             if let phone = order.phone { infoRow("Phone", phone) }
             if let email = order.email { infoRow("Email", email) }
-            infoRow("Device", order.device)
+            infoRow("Device", "\(order.device) · \(order.deviceType.label)")
             infoRow("Warranty", order.underWarranty ? "Yes" : "No")
             VStack(alignment: .leading, spacing: 4) {
                 Text("Problem").font(.caption).foregroundStyle(.secondary)

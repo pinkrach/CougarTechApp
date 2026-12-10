@@ -274,7 +274,8 @@ struct WorkOrderCard: View {
                     if showLane { LanePill(lane: order.lane) }
                 }
                 HStack(spacing: 6) {
-                    Image(systemName: "laptopcomputer")
+                    Image(systemName: order.deviceType.icon)
+                        .frame(width: 20)
                     Text(order.device).lineLimit(1)
                     Spacer(minLength: 4)
                     if order.underWarranty { InfoChip(text: "Warranty") }

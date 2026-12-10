@@ -11,6 +11,7 @@ struct WorkOrderFormView: View {
     @State private var email = ""
     @State private var deviceMake = ""
     @State private var deviceModel = ""
+    @State private var deviceType: DeviceType = .laptop
     @State private var problem = ""
     @State private var underWarranty = false
     @State private var saving = false
@@ -43,6 +44,24 @@ struct WorkOrderFormView: View {
                     }
                 }
                 Section("Device") {
+                    HStack(spacing: 8) {
+                        ForEach(DeviceType.allCases) { type in
+                            let selected = deviceType == type
+                            Button { deviceType = type } label: {
+                                VStack(spacing: 4) {
+                                    Image(systemName: type.icon).font(.title3)
+                                    Text(type.label).font(.caption.weight(.semibold))
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 56)
+                                .foregroundStyle(selected ? .white : BYU.navy)
+                                .background(selected ? BYU.royal : BYU.background,
+                                            in: RoundedRectangle(cornerRadius: 10))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                    .padding(.vertical, 4)
                     TextField("Make (e.g. Apple)", text: $deviceMake)
                     TextField("Model (e.g. MacBook Pro 14\")", text: $deviceModel)
                     Toggle("Under warranty", isOn: $underWarranty)
@@ -78,6 +97,7 @@ struct WorkOrderFormView: View {
         email = o.email ?? ""
         deviceMake = o.deviceMake
         deviceModel = o.deviceModel
+        deviceType = o.deviceType
         problem = o.problem
         underWarranty = o.underWarranty
     }
@@ -92,6 +112,7 @@ struct WorkOrderFormView: View {
             o.email = e.isEmpty ? nil : e
             o.deviceMake = trimmed(deviceMake)
             o.deviceModel = trimmed(deviceModel)
+            o.deviceType = deviceType
             o.problem = trimmed(problem)
             o.underWarranty = underWarranty
             await store.save(o)
@@ -101,6 +122,7 @@ struct WorkOrderFormView: View {
                                          email: e.isEmpty ? nil : e,
                                          deviceMake: trimmed(deviceMake),
                                          deviceModel: trimmed(deviceModel),
+                                         deviceType: deviceType,
                                          problem: trimmed(problem),
                                          underWarranty: underWarranty))
         }
