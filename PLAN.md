@@ -177,7 +177,7 @@ Estimates are AI-assisted build minutes. The In list goes past the 35-minute gui
   - **Less above the list:** the team strip is a slim row (small avatars, a green dot means on shift, "You" for yourself).
   - **Off shift is obvious:** a royal "You're off shift · Start shift" banner shows until you start your shift.
   - **Cards:** Warranty and Apple are labeled chips on the device line instead of bare icons. The sort chip reads "Sort: Lane".
-  - **Detail:** "Last left off" shows the latest *written* note, not automatic activity like "Moved to In Progress". Status (lane, timer, Record contact) and "Who's on it" (assigned, Claim, Escalate) are now separate cards. In the log, automatic activity is a small gray line and written notes stay as cards. The #numbers are gone.
+  - **Detail:** "Last left off" shows the latest *written* note, not automatic activity like "Moved to In Progress". Status (lane, timer, Record contact) and "Who's on it" (assigned, Claim, Escalate) are now separate cards. In the log, automatic activity is a small gray line and written notes stay as cards. The #numbers are gone. Later: the log's entry-count chip was replaced by a small "+ Add entry" button in the card's top right, and "Claim" (or "Take over") moved to the top right of "Who's on it".
   - **Login:** the disabled Sign in button stays visible (white at partial opacity) instead of disappearing into the navy.
   - **Bug found and fixed:** the first slim team strip caused SwiftUI to rebuild it forever (100% CPU, stuck on the loading spinner). I rebuilt it from the earlier working strip.
 - **Security (earlier, now fixed):** RLS was off before login existed; Iteration 3 turned it on for signed-in users only.

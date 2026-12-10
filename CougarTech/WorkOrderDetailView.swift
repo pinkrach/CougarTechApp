@@ -140,7 +140,23 @@ struct WorkOrderDetailView: View {
 
     private func assignmentCard(_ order: WorkOrder) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionTitle("Who's on it", icon: "person.2.fill")
+            HStack {
+                sectionTitle("Who's on it", icon: "person.2.fill")
+                Spacer()
+                if order.assignedTo != store.myName {
+                    Button {
+                        Task { await store.assign(order, to: store.myName); await reloadLog(order) }
+                    } label: {
+                        Label(order.assignedTo == nil ? "Claim" : "Take over", systemImage: "hand.raised.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 4)
+                            .frame(minHeight: 30)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .tint(BYU.royal)
+                }
+            }
             HStack {
                 Text("Assigned to").foregroundStyle(.secondary)
                 Spacer()
@@ -161,17 +177,6 @@ struct WorkOrderDetailView: View {
                         Image(systemName: "chevron.up.chevron.down").font(.caption)
                     }
                 }
-            }
-            if order.assignedTo != store.myName {
-                Button {
-                    Task { await store.assign(order, to: store.myName); await reloadLog(order) }
-                } label: {
-                    Label(order.assignedTo == nil ? "Claim this work order" : "Take over from \(order.assignedTo!)",
-                          systemImage: "hand.raised.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .tint(BYU.royal)
             }
             Toggle(isOn: Binding(
                 get: { order.needsAppleTech },
@@ -213,24 +218,19 @@ struct WorkOrderDetailView: View {
             HStack {
                 sectionTitle("Technician Log", icon: "list.bullet.clipboard.fill")
                 Spacer()
-                Text("\(log.count) \(log.count == 1 ? "entry" : "entries")")
-                    .font(.caption.bold())
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(BYU.lightBlue.opacity(0.5), in: Capsule())
-                    .foregroundStyle(BYU.navy)
+                Button { addingEntry = true } label: {
+                    Label("Add entry", systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 4)
+                        .frame(minHeight: 30)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .tint(BYU.royal)
             }
-
-            Button { addingEntry = true } label: {
-                Label("Add Log Entry", systemImage: "plus.circle.fill")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(BYU.royal)
 
             if log.isEmpty {
-                Text("No entries yet. Tap Add Log Entry to start the log.")
+                Text("No entries yet. Tap Add entry to start the log.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
