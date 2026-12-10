@@ -173,7 +173,7 @@ Estimates are AI-assisted build minutes. The In list goes past the 35-minute gui
   - **Sort:** moved from the navy toolbar into the lane header, next to the list it sorts.
   - **New data:** `technicians` table (email, name, role, on_shift, shift_started_at), in `supabase/002_login_and_shifts.sql`. `assigned_to` and log `technician` still hold the person's name.
 - **Iteration 4, clarity pass** (a review of the app as a new staff member would see it):
-  - **Colors:** burgundy now means only the Contact Owner lane. "Unassigned" is a neutral gray outline, errors use system red, and the timer text stays gray when it's fine and only turns amber or red when late (the colored side bar still shows all three). Team-strip badges use one navy style.
+  - **Colors:** burgundy now means only the Contact Owner lane. "Unassigned" is a neutral gray outline, errors use system red, and the card's colored side bar is gone; the "Contacted … ago" text carries the green / amber / red timer color on its own. Team-strip badges use one navy style.
   - **Less above the list:** the team strip is a slim row (small avatars, a green dot means on shift, "You" for yourself).
   - **Off shift is obvious:** a royal "You're off shift · Start shift" banner shows until you start your shift.
   - **Cards:** Warranty and Apple are labeled chips on the device line instead of bare icons. The sort chip reads "Sort: Lane".

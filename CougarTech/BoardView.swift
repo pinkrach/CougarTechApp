@@ -265,9 +265,6 @@ struct WorkOrderCard: View {
     var body: some View {
         let followUp = order.followUp()
         HStack(spacing: 0) {
-            Rectangle()
-                .fill(followUp == .stopped ? BYU.lightBlue : followUp.color)
-                .frame(width: 6)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(order.customerName)
@@ -294,7 +291,7 @@ struct WorkOrderCard: View {
                             .foregroundStyle(.secondary)
                     } else {
                         Label("Contacted \(order.lastContactedAt.shortAgo)", systemImage: "phone.fill")
-                            .foregroundStyle(followUp == .green ? Color.secondary : followUp.color)
+                            .foregroundStyle(followUp.color)
                     }
                     Spacer(minLength: 0)
                     OwnerBadge(name: order.assignedTo)
