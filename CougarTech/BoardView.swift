@@ -7,6 +7,16 @@ private struct BoardTab: Hashable, Identifiable {
     var id: String { apple ? "apple" : (lane?.rawValue ?? "all") }
     var title: String { apple ? "Apple" : (lane?.title ?? "All") }
     var color: Color { apple ? .black : (lane?.color ?? BYU.navy) }
+    var icon: String {
+        if apple { return "apple.logo" }
+        switch lane {
+        case nil: return "square.stack.3d.up.fill"
+        case .ready: return "tray.fill"
+        case .inProgress: return "wrench.and.screwdriver.fill"
+        case .contactOwner: return "phone.fill"
+        case .complete: return "checkmark.circle.fill"
+        }
+    }
 
     static let all: [BoardTab] = [BoardTab(lane: nil)] + Lane.allCases.map { BoardTab(lane: $0) }
         + [BoardTab(lane: nil, apple: true)]
@@ -17,7 +27,6 @@ struct BoardView: View {
     @State private var selection: BoardTab = BoardTab.all[0]
     @State private var showingNew = false
 
-    private var index: Int { BoardTab.all.firstIndex(of: selection) ?? 0 }
 
     var body: some View {
         @Bindable var store = store
@@ -33,6 +42,7 @@ struct BoardView: View {
                 .tabViewStyle(.page(indexDisplayMode: .never))
             }
             .background(BYU.background)
+            .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
             .navigationBarTitleDisplayMode(.inline)
             .byuNavBar()
             .navigationDestination(for: UUID.self) { id in
@@ -74,71 +84,88 @@ struct BoardView: View {
         }
     }
 
-    /// Tab strip + swipe hint, on white under the navy bar.
+    /// Current lane title, count and swipe hint, on white under the navy bar.
     private var header: some View {
-        VStack(spacing: 6) {
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(BoardTab.all) { tab in
-                            tabChip(tab).id(tab)
-                        }
-                    }
-                    .padding(.horizontal)
-                    .padding(.top, 10)
-                }
-                .onChange(of: selection) { _, tab in
-                    withAnimation { proxy.scrollTo(tab, anchor: .center) }
-                }
-            }
-            HStack {
-                Button {
-                    withAnimation { selection = BoardTab.all[max(index - 1, 0)] }
-                } label: {
-                    Image(systemName: "chevron.left.circle.fill")
-                }
-                .disabled(index == 0)
-                Spacer()
-                Text("Swipe to change lanes · \(selection.title)")
+        HStack(spacing: 10) {
+            Image(systemName: selection.icon)
+                .font(.title3)
+                .foregroundStyle(selection.color)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(selection.title)
+                    .font(.title3.bold())
+                    .foregroundStyle(BYU.navy)
+                Text(countLabel(store.count(in: selection.lane, apple: selection.apple)))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Spacer()
-                Button {
-                    withAnimation { selection = BoardTab.all[min(index + 1, BoardTab.all.count - 1)] }
-                } label: {
-                    Image(systemName: "chevron.right.circle.fill")
-                }
-                .disabled(index == BoardTab.all.count - 1)
             }
-            .font(.title3)
+            Spacer()
+            HStack(spacing: 4) {
+                Image(systemName: "hand.draw")
+                Text("Swipe")
+            }
+            .font(.caption.weight(.medium))
             .foregroundStyle(BYU.royal)
-            .padding(.horizontal)
-            .padding(.bottom, 8)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(BYU.lightBlue.opacity(0.35), in: Capsule())
         }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
         .background(.white)
         .overlay(alignment: .bottom) { Divider() }
+        .animation(.default, value: selection)
     }
 
-    private func tabChip(_ tab: BoardTab) -> some View {
+    private func countLabel(_ n: Int) -> String { n == 1 ? "1 work order" : "\(n) work orders" }
+
+    /// Bottom nav bar: every tab visible at once (6 items, no "More").
+    private var bottomBar: some View {
+        HStack(spacing: 0) {
+            ForEach(BoardTab.all) { tab in
+                bottomItem(tab)
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.top, 8)
+        .background(.white)
+        .overlay(alignment: .top) { Divider() }
+        .shadow(color: BYU.navy.opacity(0.08), radius: 8, y: -2)
+    }
+
+    private func bottomItem(_ tab: BoardTab) -> some View {
         let selected = selection == tab
+        let count = store.count(in: tab.lane, apple: tab.apple)
         return Button {
             withAnimation { selection = tab }
         } label: {
-            HStack(spacing: 6) {
-                if tab.apple { Image(systemName: "apple.logo") }
+            VStack(spacing: 3) {
+                Image(systemName: tab.icon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 44, height: 28)
+                    .background(selected ? tab.color.opacity(0.14) : .clear, in: Capsule())
+                    .overlay(alignment: .topTrailing) {
+                        if count > 0 {
+                            Text("\(count)")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 4)
+                                .frame(minWidth: 16, minHeight: 16)
+                                .background(selected ? tab.color : BYU.navy.opacity(0.55), in: Capsule())
+                                .offset(x: 4, y: -4)
+                        }
+                    }
                 Text(tab.title)
-                Text("\(store.count(in: tab.lane, apple: tab.apple))")
-                    .font(.caption2.bold())
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(selected ? Color.white.opacity(0.25) : tab.color.opacity(0.12), in: Capsule())
+                    .font(.system(size: 10, weight: selected ? .bold : .medium))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.8)
+                    .frame(height: 26, alignment: .top)
             }
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(selected ? tab.color : Color.white, in: Capsule())
-            .overlay(Capsule().stroke(selected ? Color.clear : BYU.lightBlue, lineWidth: 1))
-            .foregroundStyle(selected ? Color.white : BYU.navy)
+            .foregroundStyle(selected ? tab.color : Color.secondary)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(tab.title), \(count) work orders")
     }
 }
 
