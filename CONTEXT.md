@@ -17,7 +17,7 @@ Where a Work Order stands. There are exactly four: **Ready**, **In Progress**, *
 _Avoid_: status, column, stage
 
 **Technician**:
-A person who works the repair desk and signs in to the app: Jordan (Front desk), Alex and Sam (Technicians), Morgan (Apple-certified). Every Log Entry and lane move is stamped with the signed-in Technician.
+A person who works the repair desk. They create their own account in the app and sign in with it: Jordan (Front desk), Alex and Sam (Technicians), Morgan (Apple-certified). Every Log Entry and lane move is stamped with the signed-in Technician.
 _Avoid_: tech, user, employee, acting technician
 
 **Role**:

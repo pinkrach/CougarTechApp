@@ -46,6 +46,24 @@ final class WorkOrderStore {
         }
     }
 
+    /// Self sign-up: create the Auth account, add the person to the staff list, sign in.
+    func signUp(name: String, email: String, password: String, role: Role) async {
+        let cleanEmail = email.trimmingCharacters(in: .whitespaces).lowercased()
+        let cleanName = name.trimmingCharacters(in: .whitespaces)
+        do {
+            _ = try await AuthAPI.signUp(email: cleanEmail, password: password)
+            _ = try await api.upsert(Technician(email: cleanEmail, name: cleanName, role: role,
+                                                onShift: false, shiftStartedAt: nil))
+            await finishSignIn(email: cleanEmail)
+        } catch {
+            let text = error.localizedDescription
+            errorMessage = text.contains("technicians_name_key")
+                ? "Someone named \(cleanName) already has an account. Try adding your last initial."
+                : text
+            if AuthAPI.accessToken != nil && me == nil { await AuthAPI.signOut() }
+        }
+    }
+
     func restoreSession() async {
         defer { restoring = false }
         guard AuthAPI.hasStoredSession, let session = try? await AuthAPI.refreshStored() else { return }

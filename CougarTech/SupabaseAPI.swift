@@ -62,7 +62,8 @@ struct SupabaseAPI {
     }
 
     private func request(_ path: String, query: [URLQueryItem] = [], method: String = "GET",
-                         body: Data? = nil, retried: Bool = false) async throws -> Data {
+                         body: Data? = nil, prefer: String = "return=representation",
+                         retried: Bool = false) async throws -> Data {
         var components = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { components.queryItems = query }
         var req = URLRequest(url: components.url!)
@@ -70,13 +71,13 @@ struct SupabaseAPI {
         req.setValue(Secrets.supabaseKey, forHTTPHeaderField: "apikey")
         req.setValue("Bearer \(AuthAPI.accessToken ?? Secrets.supabaseKey)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue("return=representation", forHTTPHeaderField: "Prefer")
+        req.setValue(prefer, forHTTPHeaderField: "Prefer")
         req.httpBody = body
         let (data, response) = try await URLSession.shared.data(for: req)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         // Access tokens last an hour: refresh once and retry.
         if code == 401, !retried, (try? await AuthAPI.refreshStored()) != nil {
-            return try await request(path, query: query, method: method, body: body, retried: true)
+            return try await request(path, query: query, method: method, body: body, prefer: prefer, retried: true)
         }
         guard (200..<300).contains(code) else {
             throw APIError.http(code, String(data: data, encoding: .utf8) ?? "")
@@ -93,6 +94,13 @@ struct SupabaseAPI {
     func fetchTechnicians() async throws -> [Technician] {
         let data = try await request("technicians", query: [.init(name: "order", value: "name")])
         return try Self.decoder.decode([Technician].self, from: data)
+    }
+
+    /// Add a new person to the staff list (or update them if the email is already there).
+    func upsert(_ tech: Technician) async throws -> Technician {
+        let data = try await request("technicians", method: "POST", body: try Self.encoder.encode(tech),
+                                     prefer: "return=representation,resolution=merge-duplicates")
+        return try Self.decoder.decode([Technician].self, from: data)[0]
     }
 
     func update(_ tech: Technician) async throws -> Technician {

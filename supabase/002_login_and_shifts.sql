@@ -1,5 +1,7 @@
 -- Cougar Tech Repair: login, roles and shifts.
--- Run in Supabase → SQL Editor AFTER creating the 4 Auth users (see instructions).
+-- Run in Supabase → SQL Editor. Staff create their own accounts in the app
+-- (turn OFF Authentication → Sign In / Providers → Email → "Confirm email").
+-- The rows below just pre-fill names and roles for the demo staff emails.
 -- Safe to re-run.
 
 create table if not exists technicians (

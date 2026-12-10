@@ -31,6 +31,31 @@ enum AuthAPI {
         try await token(grant: "password", body: ["email": email, "password": password])
     }
 
+    /// Create an account. Needs "Confirm email" turned off in Supabase so it signs in right away.
+    static func signUp(email: String, password: String) async throws -> Session {
+        var req = URLRequest(url: base.appendingPathComponent("signup"))
+        req.httpMethod = "POST"
+        req.setValue(Secrets.supabaseKey, forHTTPHeaderField: "apikey")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONEncoder().encode(["email": email, "password": password])
+        let (data, response) = try await URLSession.shared.data(for: req)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw AuthError.failed(message(from: data) ?? "Sign-up failed (\(code))") }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let session = try? decoder.decode(Session.self, from: data) else {
+            throw AuthError.failed("Account created, but Supabase wants email confirmation. Turn off \"Confirm email\" in Supabase, then sign in.")
+        }
+        accessToken = session.accessToken
+        UserDefaults.standard.set(session.refreshToken, forKey: refreshKey)
+        return session
+    }
+
+    private static func message(from data: Data) -> String? {
+        (try? JSONSerialization.jsonObject(with: data) as? [String: Any])
+            .flatMap { $0["error_description"] as? String ?? $0["msg"] as? String ?? $0["message"] as? String }
+    }
+
     /// Restore the last session (app relaunch) or renew an expired access token.
     @discardableResult
     static func refreshStored() async throws -> Session {
@@ -63,9 +88,7 @@ enum AuthAPI {
         let (data, response) = try await URLSession.shared.data(for: req)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
-            let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])
-                .flatMap { $0["error_description"] as? String ?? $0["msg"] as? String }
-            throw AuthError.failed(message ?? "Sign-in failed (\(code))")
+            throw AuthError.failed(message(from: data) ?? "Sign-in failed (\(code))")
         }
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
