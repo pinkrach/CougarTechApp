@@ -12,15 +12,6 @@ struct LoginView: View {
     @State private var password = ""
     @State private var role: Role = .technician
     @State private var working = false
-    @FocusState private var passwordFocused: Bool
-
-    /// Demo staff shortcuts. They only fill in the form; the password is always typed.
-    private let staff: [(name: String, role: Role, email: String)] = [
-        ("Jordan", .frontDesk, "jordan@cougartech.test"),
-        ("Alex", .technician, "alex@cougartech.test"),
-        ("Sam", .technician, "sam@cougartech.test"),
-        ("Morgan", .appleTechnician, "morgan@cougartech.test"),
-    ]
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
 
@@ -50,16 +41,6 @@ struct LoginView: View {
                     }
                     .padding(.top, 32)
 
-                    Picker("Mode", selection: $mode) {
-                        Text("Sign in").tag(Mode.signIn)
-                        Text("Create account").tag(Mode.createAccount)
-                    }
-                    .pickerStyle(.segmented)
-                    .environment(\.colorScheme, .dark)
-                    .onChange(of: mode) { _, _ in store.errorMessage = nil }
-
-                    staffTiles
-
                     VStack(spacing: 12) {
                         if mode == .createAccount {
                             field { TextField("Your name", text: $name).textContentType(.name) }
@@ -74,20 +55,25 @@ struct LoginView: View {
                         field {
                             SecureField(mode == .signIn ? "Password" : "Password (6+ characters)", text: $password)
                                 .textContentType(mode == .signIn ? .password : .newPassword)
-                                .focused($passwordFocused)
                                 .submitLabel(.go)
                                 .onSubmit { if canSubmit { Task { await submit() } } }
                         }
                         if mode == .createAccount {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("Your role")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(BYU.lightBlue)
+                            Menu {
                                 Picker("Role", selection: $role) {
                                     ForEach(Role.allCases, id: \.self) { Text($0.label).tag($0) }
                                 }
-                                .pickerStyle(.segmented)
-                                .environment(\.colorScheme, .dark)
+                            } label: {
+                                HStack {
+                                    Text("Role").foregroundStyle(.secondary)
+                                    Spacer()
+                                    Text(role.label).foregroundStyle(BYU.navy)
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.caption)
+                                        .foregroundStyle(BYU.royal)
+                                }
+                                .padding(12)
+                                .background(.white, in: RoundedRectangle(cornerRadius: 10))
                             }
                         }
                         if let message = store.errorMessage {
@@ -116,45 +102,27 @@ struct LoginView: View {
                         .tint(.white)
                         .foregroundStyle(BYU.navy)
                         .disabled(!canSubmit)
+
+                        Button {
+                            withAnimation {
+                                mode = mode == .signIn ? .createAccount : .signIn
+                                store.errorMessage = nil
+                                password = ""
+                            }
+                        } label: {
+                            Text(mode == .signIn ? "New here? Create account" : "Already have an account? Sign in")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.white)
+                        .padding(.top, 4)
                     }
                 }
                 .padding(24)
             }
             .scrollDismissesKeyboard(.interactively)
-        }
-    }
-
-    private var staffTiles: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(mode == .signIn ? "Who's signing in?" : "Demo staff (fills in the form)")
-                .font(.caption.bold())
-                .foregroundStyle(BYU.lightBlue)
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                ForEach(staff, id: \.email) { person in
-                    Button {
-                        email = person.email
-                        if mode == .createAccount {
-                            name = person.name
-                            role = person.role
-                        }
-                        passwordFocused = true
-                    } label: {
-                        HStack(spacing: 10) {
-                            TechAvatar(name: person.name, size: 34)
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text(person.name).font(.subheadline.bold())
-                                Text(person.role.label).font(.caption2)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(10)
-                        .foregroundStyle(email == person.email ? BYU.navy : .white)
-                        .background(email == person.email ? Color.white : Color.white.opacity(0.1),
-                                    in: RoundedRectangle(cornerRadius: 12))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
         }
     }
 
