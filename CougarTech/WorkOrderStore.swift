@@ -34,13 +34,18 @@ final class WorkOrderStore {
     }
 
     /// Orders for a tab. nil lane = the All stream.
-    func orders(in lane: Lane?) -> [WorkOrder] {
-        let filtered = lane.map { l in orders.filter { $0.lane == l } } ?? orders
-        return sorted(filtered)
+    /// apple = only Escalated orders (Morgan's queue).
+    func orders(in lane: Lane?, apple: Bool = false) -> [WorkOrder] {
+        sorted(filter(lane, apple: apple))
     }
 
-    func count(in lane: Lane?) -> Int {
-        lane.map { l in orders.filter { $0.lane == l }.count } ?? orders.count
+    func count(in lane: Lane?, apple: Bool = false) -> Int {
+        filter(lane, apple: apple).count
+    }
+
+    private func filter(_ lane: Lane?, apple: Bool) -> [WorkOrder] {
+        if apple { return orders.filter(\.needsAppleTech) }
+        return lane.map { l in orders.filter { $0.lane == l } } ?? orders
     }
 
     private func sorted(_ list: [WorkOrder]) -> [WorkOrder] {

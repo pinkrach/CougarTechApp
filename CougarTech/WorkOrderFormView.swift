@@ -1,13 +1,5 @@
 import SwiftUI
 
-struct NewOrderButton: View {
-    @State private var showing = false
-    var body: some View {
-        Button { showing = true } label: { Image(systemName: "plus") }
-            .sheet(isPresented: $showing) { WorkOrderFormView(existing: nil) }
-    }
-}
-
 /// Intake form (existing == nil) and Edit form (existing set), one view.
 struct WorkOrderFormView: View {
     @Environment(WorkOrderStore.self) private var store
@@ -22,6 +14,7 @@ struct WorkOrderFormView: View {
     @State private var problem = ""
     @State private var underWarranty = false
     @State private var saving = false
+    @FocusState private var focused: Bool
 
     private func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -59,10 +52,16 @@ struct WorkOrderFormView: View {
                         .lineLimit(3...6)
                 }
             }
+            .focused($focused)
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(existing == nil ? "New Work Order" : "Edit Work Order")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { focused = false }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { Task { await save() } }
                         .disabled(!canSave)

@@ -1,17 +1,22 @@
 import SwiftUI
 
 /// A Board tab: nil = All (the running stream), otherwise one Lane.
+/// apple = Morgan's queue of Escalated orders (any Lane).
 private struct BoardTab: Hashable, Identifiable {
     let lane: Lane?
-    var id: String { lane?.rawValue ?? "all" }
-    var title: String { lane?.title ?? "All" }
+    var apple = false
+    var id: String { apple ? "apple" : (lane?.rawValue ?? "all") }
+    var title: String { apple ? "Apple" : (lane?.title ?? "All") }
+    var color: Color { apple ? .black : (lane?.color ?? .accentColor) }
 
     static let all: [BoardTab] = [BoardTab(lane: nil)] + Lane.allCases.map { BoardTab(lane: $0) }
+        + [BoardTab(lane: nil, apple: true)]
 }
 
 struct BoardView: View {
     @Environment(WorkOrderStore.self) private var store
     @State private var selection: BoardTab = BoardTab.all[0]
+    @State private var showingNew = false
 
     private var index: Int { BoardTab.all.firstIndex(of: selection) ?? 0 }
 
@@ -23,7 +28,7 @@ struct BoardView: View {
                 swipeHint
                 TabView(selection: $selection) {
                     ForEach(BoardTab.all) { tab in
-                        LaneList(lane: tab.lane)
+                        LaneList(lane: tab.lane, apple: tab.apple)
                             .tag(tab)
                     }
                 }
@@ -45,8 +50,11 @@ struct BoardView: View {
                         Label("Sort", systemImage: "arrow.up.arrow.down")
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) { NewOrderButton() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showingNew = true } label: { Image(systemName: "plus") }
+                }
             }
+            .sheet(isPresented: $showingNew) { WorkOrderFormView(existing: nil) }
             .task { await store.load() }
             .overlay(alignment: .bottom) {
                 if let message = store.errorMessage {
@@ -71,14 +79,14 @@ struct BoardView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Text(tab.title)
-                                Text("\(store.count(in: tab.lane))")
+                                Text("\(store.count(in: tab.lane, apple: tab.apple))")
                                     .font(.caption2.bold())
                                     .padding(.horizontal, 6).padding(.vertical, 2)
                                     .background(.white.opacity(selection == tab ? 0.3 : 0), in: Capsule())
                             }
                             .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(selection == tab ? (tab.lane?.color ?? .accentColor) : Color(.secondarySystemFill),
+                            .background(selection == tab ? tab.color : Color(.secondarySystemFill),
                                         in: Capsule())
                             .foregroundStyle(selection == tab ? .white : .primary)
                         }
@@ -124,9 +132,10 @@ struct BoardView: View {
 private struct LaneList: View {
     @Environment(WorkOrderStore.self) private var store
     let lane: Lane?
+    var apple = false
 
     var body: some View {
-        let orders = store.orders(in: lane)
+        let orders = store.orders(in: lane, apple: apple)
         List {
             if orders.isEmpty {
                 Text(store.isLoading ? "Loading…" : "No work orders here")
